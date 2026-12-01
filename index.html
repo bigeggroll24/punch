@@ -1,0 +1,1418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Punch Clock</title>
+<meta name="description" content="One tap logs the time and where you are.">
+<meta name="theme-color" content="#E6E5E0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Punch">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/barlow-condensed-800.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/space-mono-700.woff2" as="font" type="font/woff2" crossorigin>
+<script>try{var s=(JSON.parse(localStorage.getItem('punch.v1')||'{}').settings)||{},t=s.theme||'system';if(t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.className='dark';document.querySelector('meta[name=theme-color]').content='#1A1A19'}}catch(e){}</script>
+<style>
+/* VOICE   a work tool for the truck: plain words, big targets, readable in full sun
+   IDEA    a job-site punch station: a safety-yellow control plate with one heavy key, and the time card it stamps
+   PICTURE the time card, with hanging stamped times and the travel and site time between punches
+   COLOUR  concrete ground, white card, black ink, safety-yellow plate, red stamp ink for changed punches
+   TYPE    Barlow Condensed for the key and timer, Barlow for text, Space Mono for stamped times
+   LAYOUT  app shell: status and timer on top, the card scrolls, the plate stays in the thumb zone */
+@font-face{font-family:"Barlow Condensed";font-weight:600;font-display:swap;src:url(fonts/barlow-condensed-600.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-weight:800;font-display:swap;src:url(fonts/barlow-condensed-800.woff2) format("woff2")}
+@font-face{font-family:Barlow;font-weight:400;font-display:swap;src:url(fonts/barlow-400.woff2) format("woff2")}
+@font-face{font-family:Barlow;font-weight:500;font-display:swap;src:url(fonts/barlow-500.woff2) format("woff2")}
+@font-face{font-family:Barlow;font-weight:600;font-display:swap;src:url(fonts/barlow-600.woff2) format("woff2")}
+@font-face{font-family:"Space Mono";font-weight:700;font-display:swap;src:url(fonts/space-mono-700.woff2) format("woff2")}
+:root{--ground:#E6E5E0;--card:#FFFFFF;--plane:#D6D5CF;--ink:#161615;--ink2:#5B5A55;--rule:#CBCAC3;--plate:#FFD400;--plate2:#EBC300;--edge:#B39400;--red:#CF2219;--focus:#1F5BFF;--shade:rgba(40,36,20,.2);--cond:"Barlow Condensed","Arial Narrow","Roboto Condensed",sans-serif;--mono:"Space Mono",ui-monospace,Menlo,monospace;color-scheme:light}
+:root.dark{--ground:#1A1A19;--card:#262624;--plane:#33332F;--ink:#F0EFEA;--ink2:#A4A39C;--rule:#3E3E3A;--plate:#E4BB00;--plate2:#CDA700;--edge:#7A6300;--red:#FF6457;--focus:#8AADFF;--shade:rgba(0,0,0,.55);color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:var(--ground);color:var(--ink);font:400 16px/1.45 Barlow,-apple-system,"Segoe UI",system-ui,sans-serif;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{opacity:.35;cursor:default}
+a{color:inherit;text-underline-offset:3px}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+svg{display:block}
+.wrap{width:100%;max-width:560px;margin:0 auto}
+#app{height:100%;display:flex;flex-direction:column}
+.bar{flex:none;padding:calc(env(safe-area-inset-top) + 6px) max(10px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left))}
+.barin{display:flex;align-items:center;gap:4px}
+.brand{flex:1;display:flex;align-items:center;gap:10px;min-width:0}
+.logo{width:28px;height:28px;flex:none}
+.brand b{font:800 27px/1 var(--cond);letter-spacing:-.01em}
+.brand span{padding-top:3px;font-size:15px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.icon{flex:none;width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:12px;background:transparent;color:var(--ink)}
+.icon:active{background:var(--plane)}
+.icon svg{width:24px;height:24px}
+main{flex:1;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;padding:0 max(16px,env(safe-area-inset-right)) 18px max(16px,env(safe-area-inset-left))}
+.status{padding:12px 0 2px}
+.state{display:flex;align-items:center;gap:9px;margin:0;font-size:18px;font-weight:600;line-height:1.25}
+.dot{flex:none;width:11px;height:11px;border-radius:50%;background:var(--ink2)}
+.state[data-s=travel] .dot{background:var(--plate);box-shadow:0 0 0 2px var(--ink)}
+.state[data-s=site] .dot{background:var(--ink);box-shadow:0 0 0 3px var(--plate)}
+.state[data-s=break] .dot{background:transparent;box-shadow:inset 0 0 0 3px var(--ink)}
+.timer{margin:8px 0 10px;font:800 clamp(76px,24vw,116px)/.88 var(--cond);letter-spacing:-.025em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.timer small{margin-left:5px;font-size:.36em;font-weight:600;letter-spacing:0;color:var(--ink2)}
+.stats{display:flex;flex-wrap:wrap;gap:6px 26px;margin:0}
+.stats[hidden]{display:none}
+.stats div{display:flex;flex-direction:column-reverse}
+.stats dt{font-size:14px;color:var(--ink2)}
+.stats dd{margin:0;font:600 27px/1.05 var(--cond);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tcw{margin:18px 0 6px;filter:drop-shadow(0 1px 0 var(--rule)) drop-shadow(0 10px 16px var(--shade))}
+.tc{padding:8px 0 4px;background:var(--card);border-radius:5px;clip-path:polygon(0 0,calc(100% - 24px) 0,100% 24px,100% 100%,0 100%)}
+.punches{margin:0;padding:0;list-style:none}
+.p{display:grid;grid-template-columns:5.5em minmax(0,1fr);gap:0 14px;align-items:start;padding:10px 18px 10px 12px;cursor:pointer}
+.p:active{background:var(--plane)}
+.stamp{padding-top:2px;font:700 23px/1 var(--mono);letter-spacing:-.04em;text-align:right;white-space:nowrap;transform:rotate(var(--r,0deg))}
+.stamp small{display:block;margin-top:4px;font-size:12px;letter-spacing:.05em;color:var(--ink2)}
+.stamp.red,.stamp.red small{color:var(--red)}
+.what{font-size:18px;line-height:1.25}
+.what b{font-weight:600}
+.where{margin-top:1px;font-size:15px;line-height:1.35;color:var(--ink2);overflow-wrap:anywhere}
+.where.warn{color:var(--red)}
+.acc{font-size:13px;white-space:nowrap}
+.note{margin-top:3px;font-size:15px}
+.flag{margin-top:2px;font-size:14px;color:var(--red)}
+.retry{margin-left:4px;padding:4px 2px;border:0;background:none;font-size:15px;font-weight:600;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.gap{display:grid;grid-template-columns:5.5em minmax(0,1fr);gap:0 14px;align-items:center;padding:0 18px 0 12px;font-size:14px;color:var(--ink2)}
+.gap::before{content:"";justify-self:end;width:0;height:24px;margin-right:1.4em;border-left:2px dotted var(--rule)}
+.gap.live{color:var(--ink)}
+.gap b{font-weight:600}
+.tcf{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;padding:10px 12px 8px;border-top:1px solid var(--rule)}
+.empty{padding:18px 18px 14px;font-size:16px;color:var(--ink2)}
+.empty b{display:block;margin-bottom:4px;font-size:19px;color:var(--ink)}
+.lastday{display:grid;width:calc(100% - 24px);margin:0 12px 10px;padding:12px 14px;border:1.5px solid var(--rule);border-radius:12px;background:transparent;text-align:left;font-size:15px;color:var(--ink2)}
+.lastday b{font-size:17px;font-weight:600;color:var(--ink)}
+.ban{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;margin:10px 0 0;padding:12px 14px;border-radius:12px;background:var(--card);font-size:15px}
+.ban p{flex:1 1 220px;margin:0}
+.ban.warn p{color:var(--red)}
+.ban svg{display:inline;width:17px;height:17px;vertical-align:-3px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border:1.5px solid var(--ink);border-radius:12px;background:transparent;font-size:16px;font-weight:600;line-height:1.1;text-align:center;text-decoration:none}
+.btn svg{width:18px;height:18px;flex:none}
+.btn.solid{background:var(--ink);color:var(--ground)}
+.btn.ghost{border-color:var(--rule)}
+.btn.danger{border-color:var(--rule);color:var(--red)}
+.btn.sm{min-height:40px;padding:0 13px;font-size:15px}
+.btn.wide{width:100%}
+.btn:active{transform:translateY(1px)}
+.plate{flex:none;position:relative;padding:18px max(18px,env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));background:var(--plate) radial-gradient(rgba(0,0,0,.08) .7px,transparent 1.1px) 0 0/5px 5px;color:#151514;box-shadow:inset 0 2px 0 rgba(255,255,255,.45),0 -1px 0 var(--edge)}
+.screw{position:absolute;width:12px;height:12px;border-radius:50%;background:radial-gradient(circle at 36% 34%,rgba(255,255,255,.7) 0 1.4px,transparent 2.4px),radial-gradient(circle,var(--plate2) 0 48%,#7d6500 100%);box-shadow:inset 0 0 0 1px rgba(0,0,0,.3)}
+.screw::after{content:"";position:absolute;left:2px;right:2px;top:5px;height:2px;border-radius:1px;background:rgba(0,0,0,.5);transform:rotate(var(--a,30deg))}
+.key{position:relative;width:100%;min-height:118px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:14px 18px 16px;border:0;border-radius:22px;background:linear-gradient(180deg,#2F2F2D 0%,#181817 58%,#111110 100%);color:#fff;box-shadow:0 7px 0 #050505,0 14px 22px rgba(70,52,0,.4),inset 0 1px 0 rgba(255,255,255,.2);transition:transform .07s ease-out,box-shadow .07s ease-out;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overflow:hidden}
+.key:active,.key.down{transform:translateY(6px);box-shadow:0 1px 0 #050505,0 4px 8px rgba(70,52,0,.3),inset 0 1px 0 rgba(255,255,255,.14)}
+.kl{display:flex;align-items:center;gap:13px;font:800 39px/1 var(--cond);letter-spacing:-.01em}
+.lamp{flex:none;width:15px;height:15px;border-radius:50%;background:var(--lamp,#FFC21A);box-shadow:0 0 0 2px #000,0 0 14px var(--lamp,#FFC21A)}
+.key[data-a=start]{--lamp:#3BD67D}
+.key[data-a=bend]{--lamp:#F4F4F0}
+.ks{margin-top:8px;font-size:15px;line-height:1.3;color:#D8D7D0;text-align:center}
+.holdbar{position:absolute;left:0;bottom:0;width:100%;height:6px;background:#FFD400;transform:scaleX(0);transform-origin:left}
+.key.holding .holdbar{transform:scaleX(1);transition:transform .65s linear}
+.minor{display:flex;gap:9px;margin-top:16px}
+.mk{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;min-height:50px;padding:4px 8px;border:0;border-radius:14px;background:#1C1C1B;color:#fff;font-size:15px;font-weight:600;line-height:1.1;box-shadow:0 4px 0 #050505;transition:transform .07s,box-shadow .07s;touch-action:manipulation}
+.mk:active{transform:translateY(3px);box-shadow:0 1px 0 #050505}
+.mk svg{width:18px;height:18px;flex:none}
+.mk.stop svg{color:#FF5446}
+.toast{position:fixed;left:50%;bottom:calc(var(--plateH,230px) + 12px);z-index:60;display:flex;align-items:center;gap:14px;max-width:calc(100% - 28px);padding:9px 9px 9px 16px;border-radius:14px;background:#151514;color:#fff;font-size:15px;box-shadow:0 10px 26px rgba(0,0,0,.32);opacity:0;transform:translate(-50%,16px);pointer-events:none;transition:opacity .18s,transform .18s}
+.toast.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.toast span{padding:6px 0}
+.toast button{flex:none;min-height:38px;padding:0 15px;border:0;border-radius:10px;background:#FFD400;color:#151514;font-weight:700}
+.sheet{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;justify-content:flex-end;pointer-events:none}
+.scrim{position:absolute;inset:0;background:rgba(14,14,12,.46);opacity:0;transition:opacity .22s}
+.panel{position:relative;width:100%;max-width:640px;max-height:calc(100% - env(safe-area-inset-top) - 16px);margin:0 auto;display:flex;flex-direction:column;background:var(--ground);border-radius:20px 20px 0 0;box-shadow:0 -10px 30px rgba(0,0,0,.2);transform:translateY(104%);transition:transform .26s cubic-bezier(.2,.8,.2,1)}
+.sheet.full .panel{height:calc(100% - env(safe-area-inset-top) - 10px)}
+.sheet.open{pointer-events:auto}
+.sheet.open .scrim{opacity:1}
+.sheet.open .panel{transform:none}
+.sheet.dialog{justify-content:center;padding:20px}
+.sheet.dialog .panel{max-width:400px;border-radius:18px;opacity:0;transform:scale(.96);transition:transform .16s,opacity .16s}
+.sheet.dialog.open .panel{opacity:1;transform:none}
+.sh-head{flex:none;display:flex;align-items:center;gap:4px;padding:14px 8px 4px 18px}
+.sh-head .icon:first-child{margin-left:-12px}
+.sh-head h2{flex:1;margin:0;font:800 32px/1.05 var(--cond);letter-spacing:-.01em;text-wrap:balance}
+.sh-body{flex:1;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:6px 18px calc(28px + env(safe-area-inset-bottom))}
+.sh-body h3{margin:24px 0 8px;font-size:15px;font-weight:600;color:var(--ink2)}
+.hint{margin:0;font-size:14px;color:var(--ink2)}
+.dlg{padding:20px}
+.dlg h3{margin:0 0 6px;font:800 26px/1.1 var(--cond)}
+.dlg p{margin:0 0 18px;color:var(--ink2)}
+.dlg .row{justify-content:flex-end}
+.form>*+*{margin-top:16px}
+.form label,.fl{display:flex;flex-direction:column;gap:6px;font-size:15px;font-weight:500}
+.form input,.form select,.form textarea,.fl input{width:100%;min-height:46px;padding:10px 12px;border:1.5px solid var(--rule);border-radius:11px;background:var(--card);font-size:16px}
+.form textarea{min-height:72px;resize:vertical}
+.form input:focus,.form select:focus,.form textarea:focus,.fl input:focus{outline:none;border-color:var(--ink)}
+.form .check{flex-direction:row;align-items:center;gap:10px}
+.form .check input{width:22px;height:22px;min-height:0;accent-color:var(--ink)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+fieldset{margin:0;padding:0;border:0}
+legend{margin-bottom:8px;padding:0;font-size:15px;font-weight:500}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:40px;padding:0 13px;border:1.5px solid var(--rule);border-radius:20px;background:var(--card);font-size:15px;font-weight:500}
+.chip.on{background:var(--ink);border-color:var(--ink);color:var(--ground)}
+.locbox{display:grid;gap:6px;justify-items:start;padding:12px 14px;border-radius:12px;background:var(--card);font-size:15px}
+.locbox .lbl{font-size:14px;color:var(--ink2)}
+.actions{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
+.set .group{padding:2px 14px;border-radius:14px;background:var(--card)}
+.set .group>*{padding:12px 0}
+.set .group>*+*{border-top:1px solid var(--rule)}
+.set .fld{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:500}
+.set .fld input,.set .fld select{flex:0 1 58%;min-height:40px;padding:6px 0;border:0;background:transparent;text-align:right;text-align-last:right;font-size:16px;color:var(--ink)}
+.set .fld input:focus,.set .fld select:focus{outline:none;box-shadow:0 2px 0 var(--ink)}
+.set .fld em{font-size:14px;font-style:normal;color:var(--ink2);white-space:nowrap}
+.set .unit{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.set .unit input{flex:none;width:3.2em}
+.sheeted .toast{bottom:calc(18px + env(safe-area-inset-bottom))}
+.exports .btn{padding:0 12px;font-size:15px}
+@media (max-width:380px){.mk{gap:5px;padding:4px 6px;font-size:14px}.kl{font-size:35px}}
+@media (max-height:760px){.key{min-height:98px;padding:10px 16px 12px}.kl{font-size:35px}.timer{font-size:clamp(64px,20vw,96px)}.plate{padding-top:14px}.minor{margin-top:13px}.status{padding-top:6px}}
+.set .sw{display:flex;align-items:center;justify-content:space-between;gap:14px;font-weight:500}
+.set .sw small{display:block;margin-top:2px;font-size:13px;font-weight:400;color:var(--ink2)}
+.set .sw input{flex:none;position:relative;width:52px;height:32px;margin:0;border:0;border-radius:16px;background:var(--plane);-webkit-appearance:none;appearance:none;transition:background .15s}
+.set .sw input::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .15s}
+.set .sw input:checked{background:var(--ink)}
+.set .sw input:checked::after{transform:translateX(20px)}
+.set .stack{display:grid;gap:8px}
+.wk-nav{display:flex;align-items:center;gap:4px;margin:0 -10px 8px}
+.wk-nav span{flex:1;font-size:17px;font-weight:600;text-align:center}
+.wk-total{display:flex;flex-wrap:wrap;align-items:flex-end;gap:4px 18px;margin-bottom:18px}
+.wk-total b{font:800 clamp(62px,18vw,86px)/.88 var(--cond);letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+.wk-total p{margin:0 0 4px;font-size:15px;color:var(--ink2)}
+.wk-total strong{font-weight:600;color:var(--ink)}
+.ot{font-weight:600;color:var(--red)}
+.axis{position:relative;height:18px;margin:0 3.6em 4px 4.4em;font-size:13px;color:var(--ink2)}
+.axis span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
+.wrows{display:grid;gap:2px}
+.wrow{display:grid;grid-template-columns:4.4em minmax(0,1fr) 3.6em;align-items:center;min-height:46px;padding:0;border:0;border-radius:10px;background:none;text-align:left}
+.wrow:active{background:var(--plane)}
+.wd{font-size:15px;color:var(--ink2);white-space:nowrap}
+.wd b{margin-right:5px;font-weight:600;color:var(--ink)}
+.wrow.today .wd b{text-decoration:underline 2px;text-underline-offset:4px}
+.strip{position:relative;height:28px;border-radius:6px;background:repeating-linear-gradient(90deg,var(--rule) 0 1px,transparent 1px var(--tick,33.333%)),var(--card)}
+.seg{position:absolute;top:4px;bottom:4px;border-radius:3px}
+.seg.site{background:var(--ink)}
+.seg.travel{background:var(--plate);box-shadow:inset 0 0 0 1px rgba(0,0,0,.28)}
+.seg.break{background:repeating-linear-gradient(135deg,var(--ink2) 0 2px,transparent 2px 5px)}
+.wt{font:600 21px/1 var(--cond);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 0 0 4.4em;font-size:13px;color:var(--ink2)}
+.legend i{display:inline-block;width:16px;height:10px;margin-right:6px;border-radius:2px;vertical-align:-1px}
+.pay{margin-top:18px;padding:14px 16px;border-radius:12px;background:var(--card);font-size:15px;color:var(--ink2)}
+.pay b{font:800 30px/1.1 var(--cond);color:var(--ink)}
+.exports{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:18px}
+.weeks button{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:48px;padding:0 2px;border:0;border-top:1px solid var(--rule);background:none;font-size:16px}
+.weeks button b{font:600 21px/1 var(--cond);font-variant-numeric:tabular-nums}
+.stats.day{margin:2px 0 14px}
+.route{position:relative;height:270px;margin:4px 0 6px;overflow:hidden;border-radius:12px;background:repeating-linear-gradient(0deg,transparent 0 31px,var(--plane) 31px 32px),repeating-linear-gradient(90deg,transparent 0 31px,var(--plane) 31px 32px),var(--card)}
+.route svg{position:absolute;inset:0;width:100%;height:100%}
+.route svg text{paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
+.rlink{display:inline-block;margin:2px 0 10px;font-size:15px;font-weight:600}
+.plist{padding:0 14px;border-radius:14px;background:var(--card)}
+.prow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;align-items:center;width:100%;padding:12px 0;border:0;border-top:1px solid var(--rule);background:none;text-align:left}
+.plist>.prow:first-child{border-top:0}
+.prow b{font-size:17px;font-weight:600}
+.prow small{grid-column:1;font-size:14px;color:var(--ink2)}
+.prow .n{grid-column:2;grid-row:1/span 2;font:600 22px/1.05 var(--cond);font-variant-numeric:tabular-nums;text-align:right}
+.prow .n small{display:block;font:400 13px/1.3 Barlow,sans-serif}
+.onb{display:flex;flex-direction:column;gap:20px;padding-top:22px}
+.onb .big{width:76px;height:76px}
+.onb h2{margin:0;font:800 42px/1 var(--cond);letter-spacing:-.015em;text-wrap:balance}
+.steps{display:grid;gap:14px;margin:0;padding:0;list-style:none;counter-reset:s}
+.steps li{display:grid;grid-template-columns:38px minmax(0,1fr);gap:12px;align-items:center;font-size:17px;line-height:1.3;counter-increment:s}
+.steps li::before{content:counter(s);display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:var(--plate);color:#151514;font:800 21px/1 var(--cond)}
+.fix ol{margin:6px 0 0;padding-left:20px}
+.fix li+li{margin-top:6px}
+@keyframes stamp{0%{opacity:0;transform:scale(1.9) rotate(-9deg)}55%{opacity:1;transform:scale(.93) rotate(var(--r,0deg))}100%{opacity:1;transform:scale(1) rotate(var(--r,0deg))}}
+.p.fresh .stamp{animation:stamp .44s cubic-bezier(.2,.9,.3,1.25) both}
+#print{display:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+@media print{html,body{height:auto;overflow:visible;background:#fff;color:#000}#app,#sheets,#toast{display:none!important}#print{display:block;font:11pt/1.4 Barlow,Arial,sans-serif}#print h1{margin:0 0 4pt;font:800 24pt/1.1 "Barlow Condensed",Arial,sans-serif}#print table{width:100%;margin:10pt 0;border-collapse:collapse}#print th,#print td{padding:4pt 6pt;border-bottom:1px solid #999;text-align:left;vertical-align:top}#print .n{text-align:right;white-space:nowrap}#print h2{margin:16pt 0 4pt;font:700 13pt/1.2 Barlow,Arial,sans-serif}#print .sig{display:flex;gap:28pt;margin-top:36pt}#print .sig div{flex:1;padding-top:4pt;border-top:1px solid #000}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="bar">
+    <div class="wrap barin">
+      <div class="brand"><svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#FFD400"/><path d="M32 9.5c-10.6 0-19.2 8.4-19.2 18.8 0 13.2 16.2 25 18 26.3a2.1 2.1 0 0 0 2.4 0c1.8-1.3 18-13.1 18-26.3 0-10.4-8.6-18.8-19.2-18.8z" fill="#161615"/><circle cx="32" cy="28.3" r="11.6" fill="#FFD400"/><path d="M32 28.3v-7.6M32 28.3l5.6 3.3" stroke="#161615" stroke-width="3" stroke-linecap="round"/></svg><b>Punch</b><span id="hdrDate"></span></div>
+      <button class="icon" type="button" data-act="week" aria-label="Week and history" id="navWeek"></button>
+      <button class="icon" type="button" data-act="places" aria-label="Places" id="navPlaces"></button>
+      <button class="icon" type="button" data-act="settings" aria-label="Settings" id="navSettings"></button>
+    </div>
+  </header>
+  <main id="main">
+    <div class="wrap">
+      <div id="banners"></div>
+      <section class="status">
+        <p class="state" id="state" data-s="off"><i class="dot"></i><span id="stateText">Off the clock</span></p>
+        <div class="timer" id="timer">&nbsp;</div>
+        <dl class="stats" id="stats" hidden></dl>
+      </section>
+      <div class="tcw"><section class="tc" id="tc" aria-label="Today's punches"></section></div>
+    </div>
+  </main>
+  <footer class="plate" id="plate">
+    <i class="screw" style="left:9px;top:9px;--a:40deg"></i><i class="screw" style="right:9px;top:9px;--a:-25deg"></i>
+    <div class="wrap">
+      <button id="key" class="key" type="button" data-a="start"><span class="kl"><span class="lamp"></span><span id="kLabel">Start work</span></span><span class="ks" id="kSub">Stamps the time and where you are</span><span class="holdbar"></span></button>
+      <div class="minor" id="minor"></div>
+    </div>
+  </footer>
+</div>
+<div id="sheets"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="print"></div>
+<noscript><p style="padding:20px">Punch needs JavaScript turned on.</p></noscript>
+<script>
+{
+'use strict';
+/* ---------- helpers ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const MIN = 6e4, HOUR = 36e5, DAY = 864e5, VERSION = '1.0';
+const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const last = a => a[a.length - 1];
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const svg = (p, fill) => `<svg viewBox="0 0 24 24" fill="${fill ? 'currentColor' : 'none'}" stroke="${fill ? 'none' : 'currentColor'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const ICON = {
+  week: svg('<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M7.5 14h2.5M13.5 14h3M7.5 17.2h2.5"/>'),
+  pin: svg('<path d="M12 21s-6.5-5.5-6.5-11a6.5 6.5 0 0 1 13 0c0 5.5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>'),
+  gear: svg('<path d="M4 7h9M17.5 7H20M4 17h3.5M12 17h8"/><circle cx="15" cy="7" r="2.3"/><circle cx="9.5" cy="17" r="2.3"/>'),
+  x: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
+  stop: svg('<rect x="6" y="6" width="12" height="12" rx="2"/>', 1),
+  pause: svg('<rect x="6.5" y="5.5" width="3.8" height="13" rx="1"/><rect x="13.7" y="5.5" width="3.8" height="13" rx="1"/>', 1),
+  left: svg('<path d="M15 5l-7 7 7 7"/>'),
+  right: svg('<path d="M9 5l7 7-7 7"/>'),
+  copy: svg('<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5"/>'),
+  share: svg('<path d="M12 3.5v11M7.5 8L12 3.5 16.5 8"/><path d="M5 12.5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5.5"/>'),
+  print: svg('<path d="M7 9V4h10v5"/><rect x="3.5" y="9" width="17" height="8" rx="2"/><path d="M7 14h10v6.5H7z"/>'),
+  plus: svg('<path d="M12 5v14M5 12h14"/>'),
+  file: svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>'),
+  locate: svg('<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>')
+};
+const LOGO = $('.logo').outerHTML;
+$('#navWeek').innerHTML = ICON.week; $('#navPlaces').innerHTML = ICON.pin; $('#navSettings').innerHTML = ICON.gear;
+
+const TYPES = {
+  start: { past: 'Started work', key: 'Start work', toast: 'Started work', at: 'at' },
+  arrive: { past: 'Arrived', key: 'Arrive at site', toast: 'Arrived', at: 'at' },
+  depart: { past: 'Left', key: 'Leave site', toast: 'Left', at: '' },
+  stop: { past: 'Stop', key: 'Add stop', toast: 'Stop added', at: 'at' },
+  bstart: { past: 'Started break', key: 'Start break', toast: 'Break started', at: 'at' },
+  bend: { past: 'Ended break', key: 'End break', toast: 'Break ended', at: 'at' },
+  end: { past: 'Ended work', key: 'End work', toast: 'Ended work', at: 'at' }
+};
+const ORDER = { start: 0, arrive: 1, bend: 2, stop: 3, bstart: 4, depart: 5, end: 6 };
+const PRIMARY = { off: 'start', travel: 'arrive', site: 'depart', break: 'bend' };
+
+/* ---------- storage ---------- */
+const KEY = 'punch.v1';
+const DEF = { name: '', company: '', rate: 0, ot: 40, weekStart: 0, clock: '12', theme: 'system', maps: isIOS ? 'apple' : 'google', units: 'mi', addr: true, haptics: true, sound: true, hold: false };
+const blank = () => ({ v: 1, events: [], places: [], settings: Object.assign({}, DEF), meta: { onboarded: false, lastBackup: 0, cache: {} } });
+function normalize(d) {
+  const b = blank();
+  if (!d || typeof d !== 'object') return b;
+  if (Array.isArray(d.events)) b.events = d.events.filter(e => e && e.id && typeof e.t === 'number' && TYPES[e.type]).map(e => Object.assign({}, e, { loc: e.loc && typeof e.loc === 'object' ? e.loc : { s: 'off' } }));
+  if (Array.isArray(d.places)) b.places = d.places.filter(p => p && p.id && typeof p.lat === 'number' && typeof p.lng === 'number');
+  b.settings = Object.assign({}, DEF, d.settings || {});
+  b.meta = Object.assign(b.meta, d.meta || {});
+  if (!b.meta.cache || typeof b.meta.cache !== 'object') b.meta.cache = {};
+  return b;
+}
+function load() {
+  for (const k of [KEY, KEY + '.bak']) {
+    try { const raw = localStorage.getItem(k); if (raw) return normalize(JSON.parse(raw)); } catch (e) { /* fall through to the backup copy */ }
+  }
+  return blank();
+}
+let real = load(), db = real, sample = false, saveOK = true;
+const S = () => db.settings;
+function save() {
+  let prev = null;
+  try { prev = localStorage.getItem(KEY); } catch (e) {}
+  try { localStorage.setItem(KEY, JSON.stringify(real)); saveOK = true; } catch (e) { saveOK = false; return; }
+  if (prev && !sample) { try { localStorage.setItem(KEY + '.bak', prev); } catch (e) {} }
+}
+
+/* ---------- time and distance ---------- */
+function hm(t) {
+  const d = new Date(t); let h = d.getHours(); const m = String(d.getMinutes()).padStart(2, '0');
+  if (S().clock === '24') return { t: String(h).padStart(2, '0') + ':' + m, ap: '' };
+  const ap = h < 12 ? 'AM' : 'PM'; h = h % 12 || 12;
+  return { t: h + ':' + m, ap };
+}
+const fmtT = t => { const x = hm(t); return x.ap ? x.t + ' ' + x.ap : x.t; };
+const dur = ms => { const m = Math.floor(Math.max(0, ms) / MIN); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
+function durLong(ms) { const m = Math.floor(Math.max(0, ms) / MIN), h = Math.floor(m / 60), r = m % 60; if (!h) return m < 1 ? 'under a minute' : r + ' min'; return r ? h + ' h ' + r + ' min' : h + ' h'; }
+const hrs = ms => (Math.max(0, ms) / HOUR).toFixed(2);
+const fmtD = (t, o) => new Intl.DateTimeFormat(undefined, o).format(new Date(t));
+const dateLong = t => fmtD(t, { weekday: 'long', month: 'long', day: 'numeric' });
+const dateShort = t => fmtD(t, { weekday: 'short', month: 'short', day: 'numeric' });
+const dkey = t => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const keyTime = (k, h = 0, m = 0) => { const p = k.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2], h, m).getTime(); };
+const sod = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+const addDays = (t, n) => { const d = new Date(t); d.setDate(d.getDate() + n); return d.getTime(); };
+const sow = t => { const d = new Date(sod(t)); d.setDate(d.getDate() - ((d.getDay() - Number(S().weekStart) + 7) % 7)); return d.getTime(); };
+const rangeTxt = ws => fmtD(ws, { month: 'short', day: 'numeric' }) + ' – ' + fmtD(addDays(ws, 6), { month: 'short', day: 'numeric' });
+const money = n => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(n);
+function tickLbl(h) { const x = h % 24; if (S().clock === '24') return String(x).padStart(2, '0'); return x === 0 ? '12a' : x < 12 ? x + 'a' : x === 12 ? '12p' : (x - 12) + 'p'; }
+function meters(a, b) { const r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r; const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) ** 2; return 12742000 * Math.asin(Math.min(1, Math.sqrt(x))); }
+function fmtDist(m) { if (S().units === 'km') { const k = m / 1000; return (k < 0.1 ? '<0.1' : k.toFixed(1)) + ' km'; } const mi = m / 1609.344; return (mi < 0.1 ? '<0.1' : mi.toFixed(1)) + ' mi'; }
+function accTxt(m) { if (S().units === 'km') return Math.round(m) + ' m'; const ft = Math.round(m * 3.281); return ft > 2000 ? (m / 1609.344).toFixed(1) + ' mi' : ft + ' ft'; }
+function radiusTxt(m) { if (S().units === 'km') return m + ' m'; const ft = Math.round(m * 3.281 / 50) * 50; return ft >= 1500 ? (m / 1609.344).toFixed(1) + ' mi' : ft.toLocaleString() + ' ft'; }
+const hasLoc = e => !!(e && e.loc && e.loc.s === 'ok' && typeof e.loc.lat === 'number');
+const coordTxt = p => p.lat.toFixed(5) + ', ' + p.lng.toFixed(5);
+const mapUrl = (lat, lng, name) => S().maps === 'apple' ? `https://maps.apple.com/?ll=${lat},${lng}&q=${encodeURIComponent(name || 'Punch')}` : `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+
+/* ---------- shifts ---------- */
+const byId = id => db.events.find(e => e.id === id);
+const placeById = id => db.places.find(p => p.id === id);
+const placeOf = e => (e.placeId ? placeById(e.placeId) : null);
+const nameOf = e => e.label || (placeOf(e) || {}).name || '';
+const siteName = e => nameOf(e) || (e.addr && e.addr.short ? e.addr.short.split(',')[0] : '');
+const sorted = () => db.events.slice().sort((a, b) => a.t - b.t || ORDER[a.type] - ORDER[b.type]);
+function shifts() {
+  const out = []; let cur = null;
+  for (const e of sorted()) {
+    if (!cur || e.type === 'start') { cur = { id: e.id, ev: [], start: e.t, end: null }; out.push(cur); }
+    cur.ev.push(e);
+    if (e.type === 'end') { cur.end = e.t; cur = null; }
+  }
+  const s = last(out); if (s) s.open = s.end == null;
+  return out;
+}
+function stat(s, now) {
+  now = now || Date.now();
+  const lastT = last(s.ev).t, endT = s.end != null ? s.end : s.open ? Math.max(now, lastT) : lastT;
+  const segs = []; let site = false, brk = false, at = s.start, siteAt = null, brkAt = null, arriveEv = null, lastMove = null, sites = 0, dist = 0, prev = null;
+  const kind = () => (brk ? 'break' : site ? 'site' : 'travel');
+  for (const e of s.ev) {
+    if (e.t > at) { segs.push({ a: at, b: e.t, k: kind() }); at = e.t; }
+    if (e.type === 'arrive') { site = true; siteAt = e.t; arriveEv = e; sites++; lastMove = 'arrive'; }
+    else if (e.type === 'depart') { site = false; arriveEv = null; lastMove = 'depart'; }
+    else if (e.type === 'start') lastMove = 'start';
+    else if (e.type === 'bstart') { brk = true; brkAt = e.t; }
+    else if (e.type === 'bend') brk = false;
+    else if (e.type === 'end') { site = false; brk = false; }
+    if (hasLoc(e)) { if (prev) dist += meters(prev.loc, e.loc); prev = e; }
+  }
+  if (endT > at) segs.push({ a: at, b: endT, k: kind() });
+  const sum = k => segs.reduce((n, g) => n + (g.k === k ? g.b - g.a : 0), 0);
+  const total = endT - s.start, b = sum('break');
+  return { endT, segs, total, site: sum('site'), travel: sum('travel'), brk: b, paid: total - b, sites, dist, siteAt, brkAt, arriveEv, lastMove, state: s.open ? (brk ? 'break' : site ? 'site' : 'travel') : 'off' };
+}
+function current() {
+  const all = shifts(), s = last(all);
+  if (s && s.open) return { s, st: stat(s), all };
+  return { s: null, st: { state: 'off' }, all };
+}
+
+/* ---------- places ---------- */
+function matchPlace(lat, lng) {
+  let best = null, bd = Infinity;
+  for (const p of db.places) { const d = meters(p, { lat, lng }); if (d <= (p.r || 150) && d < bd) { best = p; bd = d; } }
+  return best;
+}
+function retroMatch(p) {
+  let n = 0;
+  for (const e of db.events) if (hasLoc(e) && !e.placeId && !e.label && !e.noPlace && meters(p, e.loc) <= (p.r || 150)) { e.placeId = p.id; n++; }
+  return n;
+}
+function createPlace(name, lat, lng, addr) {
+  const p = { id: uid('p'), name, lat: +lat.toFixed(6), lng: +lng.toFixed(6), r: 150, addr: addr || '' };
+  db.places.push(p);
+  return p;
+}
+
+/* ---------- location ---------- */
+let geoPerm = 'unknown', liveFix = null, liveId = null;
+function geoGood(f) {
+  if (geoPerm !== 'granted') { geoPerm = 'granted'; startLive(); }
+  if (!real.meta.geoOK) { real.meta.geoOK = 1; save(); }
+  if (f) liveFix = f;
+}
+function startLive() {
+  if (liveId !== null || document.hidden || !('geolocation' in navigator)) return;
+  if (!(geoPerm === 'granted' || (geoPerm === 'unknown' && real.meta.geoOK))) return;
+  liveId = navigator.geolocation.watchPosition(p => {
+    liveFix = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, ts: Date.now() };
+    renderKeySub();
+  }, err => { if (err.code === 1) { geoPerm = 'denied'; stopLive(); render(); } }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 60000 });
+}
+function stopLive() { if (liveId !== null) navigator.geolocation.clearWatch(liveId); liveId = null; }
+function freshLive(maxAge, maxAcc) { return liveFix && Date.now() - liveFix.ts < maxAge && liveFix.acc <= maxAcc ? liveFix : null; }
+function nearPlace() { const f = !sample && freshLive(90000, 120); return f ? matchPlace(f.lat, f.lng) : null; }
+function awayFrom(e) { const f = !sample && freshLive(90000, 100); if (!e || !hasLoc(e) || !f) return ''; const d = meters(e.loc, f); return d > 400 ? fmtDist(d) : ''; }
+
+function locate(ids, kind, retry) {
+  const fixLoc = (f, extra) => Object.assign({ s: 'ok', lat: +f.lat.toFixed(6), lng: +f.lng.toFixed(6), acc: Math.round(f.acc), ts: f.ts }, extra || {});
+  const apply = (loc, final) => {
+    for (const id of ids) {
+      const e = byId(id); if (!e) continue;
+      const prev = e.loc;
+      e.loc = Object.assign({}, loc);
+      if (retry && loc.s === 'ok' && Math.abs(loc.ts - e.t) > 2 * MIN) e.loc.late = true;
+      if (final && prev && prev.prov && hasLoc(e) && e.addr && meters(prev, e.loc) > 25) delete e.addr;
+    }
+  };
+  if (!('geolocation' in navigator)) { apply({ s: 'unsupported' }, true); save(); render(); return; }
+  const tap = Date.now(), pre = retry ? null : freshLive(30000, 100);
+  let best = pre ? Object.assign({}, pre) : null, done = false, wid = null, timer = null;
+  const finish = status => {
+    if (done) return; done = true;
+    if (wid !== null) navigator.geolocation.clearWatch(wid);
+    clearTimeout(timer);
+    if (best) { apply(fixLoc(best), true); afterFix(ids); }
+    else apply({ s: status || 'timeout' }, true);
+    save(); render(); refreshSheets();
+  };
+  if (best) {
+    // Leaving: where you were standing a moment ago is the right spot. Otherwise keep the
+    // last good reading right away (so a closed app never loses it) and sharpen it below.
+    if (kind === 'depart' && best.acc <= 35) { finish('ok'); return; }
+    apply(fixLoc(best, { prov: 1 }), false); afterFix(ids); save(); render(); refreshSheets();
+  }
+  timer = setTimeout(() => finish(best ? 'ok' : 'timeout'), 14000);
+  wid = navigator.geolocation.watchPosition(p => {
+    const c = p.coords, f = { lat: c.latitude, lng: c.longitude, acc: c.accuracy, ts: Date.now() };
+    geoGood(f);
+    if (!best || f.acc <= best.acc) best = f;
+    const age = Date.now() - tap;
+    if (best.acc <= 20 || (age > 5000 && best.acc <= 40) || (age > 9000 && best.acc <= 120)) finish('ok');
+  }, err => { if (err.code === 1) { geoPerm = 'denied'; best = null; finish('denied'); } }, { enableHighAccuracy: true, maximumAge: 0, timeout: 13000 });
+}
+function afterFix(ids) {
+  for (const id of ids) {
+    const e = byId(id); if (!e || !hasLoc(e)) continue;
+    if (!e.placeId && !e.label && !e.noPlace) { const p = matchPlace(e.loc.lat, e.loc.lng); if (p) e.placeId = p.id; }
+    if (!e.addr) queueAddr(e);
+  }
+}
+function getFix(maxMs) {
+  return new Promise((resolve, reject) => {
+    if (!('geolocation' in navigator)) { reject({ code: 0 }); return; }
+    let best = null, done = false, wid = null;
+    const fin = err => { if (done) return; done = true; if (wid !== null) navigator.geolocation.clearWatch(wid); clearTimeout(tm); if (best) resolve(best); else reject(err || { code: 3 }); };
+    const tm = setTimeout(() => fin(), maxMs || 10000);
+    wid = navigator.geolocation.watchPosition(p => {
+      const f = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, ts: Date.now() };
+      geoGood(f);
+      if (!best || f.acc <= best.acc) best = f;
+      if (best.acc <= 25) fin();
+    }, err => { if (err.code === 1) { geoPerm = 'denied'; best = null; fin(err); render(); } }, { enableHighAccuracy: true, maximumAge: 0, timeout: maxMs || 10000 });
+  });
+}
+
+/* ---------- street addresses (OpenStreetMap) ---------- */
+const addrQ = []; let addrBusy = false;
+const ck = l => l.lat.toFixed(4) + ',' + l.lng.toFixed(4);
+function queueAddr(e) {
+  if (!S().addr || !hasLoc(e) || e.addr || sample) return;
+  const k = ck(e.loc), c = real.meta.cache[k];
+  if (c) { e.addr = Object.assign({}, c); return; }
+  if (!addrQ.includes(k)) addrQ.push(k);
+  runQ();
+}
+async function runQ() {
+  if (addrBusy || sample) return;
+  addrBusy = true;
+  try {
+    while (addrQ.length && navigator.onLine !== false && S().addr && !sample) {
+      const k = addrQ[0], p = k.split(',').map(Number), r = await reverse(p[0], p[1]);
+      addrQ.shift();
+      if (r) {
+        real.meta.cache[k] = r;
+        const keys = Object.keys(real.meta.cache); if (keys.length > 500) delete real.meta.cache[keys[0]];
+        for (const e of real.events) if (hasLoc(e) && !e.addr && ck(e.loc) === k) e.addr = Object.assign({}, r);
+        save(); render(); refreshSheets();
+      }
+      await sleep(1100);
+    }
+  } finally { addrBusy = false; }
+}
+async function reverse(lat, lng) {
+  const lang = encodeURIComponent((navigator.language || 'en').split('-')[0]);
+  try {
+    const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 8000);
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=${lang}`, { signal: ctl.signal });
+    clearTimeout(tm);
+    if (r.ok) {
+      const j = await r.json(), a = j.address || {};
+      const street = [a.house_number, a.road || a.pedestrian || a.footway || a.path || a.cycleway].filter(Boolean).join(' ');
+      const town = a.city || a.town || a.village || a.hamlet || a.suburb || a.municipality || a.county || '';
+      const short = [street || j.name || '', town].filter(Boolean).join(', ');
+      if (short) return { short, full: j.display_name || short };
+    }
+  } catch (e) { /* try the second service */ }
+  try {
+    const r = await fetch(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}`);
+    if (r.ok) {
+      const j = await r.json(), p = j.features && j.features[0] && j.features[0].properties;
+      if (p) {
+        const street = [p.housenumber, p.street].filter(Boolean).join(' ') || p.name || '';
+        const short = [street, p.city || p.town || p.village || p.district || p.county || ''].filter(Boolean).join(', ');
+        if (short) return { short, full: [short, p.state, p.postcode].filter(Boolean).join(', ') };
+      }
+    }
+  } catch (e) {}
+  return null;
+}
+
+/* ---------- feedback ---------- */
+let actx = null;
+function thunk() {
+  if (!S().sound) return;
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = 'ambient';
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    const t0 = actx.currentTime + .01, o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(150, t0); o.frequency.exponentialRampToValueAtTime(46, t0 + .13);
+    g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(.55, t0 + .006); g.gain.exponentialRampToValueAtTime(.0001, t0 + .17);
+    o.connect(g).connect(actx.destination); o.start(t0); o.stop(t0 + .2);
+    const len = Math.floor(actx.sampleRate * .03), buf = actx.createBuffer(1, len, actx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+    const n = actx.createBufferSource(), f = actx.createBiquadFilter(), ng = actx.createGain();
+    n.buffer = buf; f.type = 'highpass'; f.frequency.value = 1800; ng.gain.value = .3;
+    n.connect(f).connect(ng).connect(actx.destination); n.start(t0);
+  } catch (e) {}
+}
+function buzz() {
+  if (!S().haptics) return;
+  try {
+    if (navigator.vibrate) { navigator.vibrate(16); return; }
+    if (isIOS) {
+      const l = document.createElement('label'), i = document.createElement('input');
+      i.type = 'checkbox'; i.setAttribute('switch', ''); l.appendChild(i);
+      l.style.cssText = 'position:fixed;left:-200px;opacity:0;pointer-events:none';
+      document.body.appendChild(l); l.click(); setTimeout(() => l.remove(), 400);
+    }
+  } catch (e) {}
+}
+
+/* ---------- punching ---------- */
+let lastPunchAt = 0, freshId = null, freshUntil = 0, renderTimer = 0;
+function punch(types) {
+  const now = Date.now();
+  if (now - lastPunchAt < 1200) return;
+  lastPunchAt = now;
+  const made = types.map((type, i) => ({ id: uid('e'), type, t: now + i, loc: { s: 'pending' } }));
+  db.events.push(...made);
+  if (!db.meta.firstUse) db.meta.firstUse = now;
+  if (!sample) save();
+  thunk(); buzz();
+  freshId = last(made).id;
+  render(); refreshSheets();
+  toast(TYPES[last(made).type].toast + ' at ' + fmtT(now), 'Undo', () => undo(made.map(e => e.id)), 8000);
+  locate(made.map(e => e.id), last(made).type);
+  if (!real.meta.persist && navigator.storage && navigator.storage.persist) { navigator.storage.persist().catch(() => {}); real.meta.persist = 1; save(); }
+}
+function doPrimary() { punch([PRIMARY[current().st.state]]); }
+function undo(ids) { db.events = db.events.filter(e => !ids.includes(e.id)); save(); render(); refreshSheets(); toast('Punch removed'); }
+
+/* ---------- rendering: today ---------- */
+function rot(id) { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) | 0; return ((Math.abs(h) % 13) - 6) / 10; }
+function whereOf(e) {
+  const L = e.loc || { s: 'off' }, addr = e.addr && e.addr.short ? e.addr.short : '';
+  if (L.s === 'pending') return { text: 'Finding your location…', cls: '' };
+  if (L.s === 'ok') return { text: addr || coordTxt(L), cls: '' };
+  if (addr) return { text: addr, cls: '' };
+  if (L.s === 'denied') return { text: 'Location blocked', cls: 'warn', retry: true };
+  if (L.s === 'timeout' || L.s === 'unavailable') return { text: 'No GPS fix', cls: 'warn', retry: true };
+  if (L.s === 'unsupported') return { text: 'No GPS on this device', cls: 'warn' };
+  return { text: 'No location', cls: '' };
+}
+function evWhat(e) { const n = nameOf(e), at = TYPES[e.type].at; return `<b>${TYPES[e.type].past}</b>${n ? ' ' + (at ? at + ' ' : '') + esc(n) : ''}`; }
+function rowsHTML(s, live) {
+  let html = '', site = false, brk = false;
+  s.ev.forEach((e, i) => {
+    const x = hm(e.t), w = whereOf(e), red = e.orig != null || e.added;
+    html += `<li class="p" data-act="edit" data-id="${esc(e.id)}" tabindex="0" role="button" aria-label="${esc(TYPES[e.type].past + ' at ' + fmtT(e.t) + '. Tap to edit')}">`
+      + `<div class="stamp${red ? ' red' : ''}" style="--r:${rot(e.id)}deg">${esc(x.t)}${x.ap ? '<small>' + x.ap + '</small>' : ''}</div>`
+      + `<div><div class="what">${evWhat(e)}</div><div class="where ${w.cls}">${esc(w.text)}${hasLoc(e) && e.loc.acc ? ' <span class="acc">±' + accTxt(e.loc.acc) + '</span>' : ''}${w.retry ? `<button class="retry" type="button" data-act="retry" data-id="${esc(e.id)}">Try again</button>` : ''}</div>`
+      + (e.note ? `<div class="note">${esc(e.note)}</div>` : '')
+      + (e.orig != null ? `<div class="flag">Changed from ${esc(fmtT(e.orig))}</div>` : '')
+      + (e.added ? '<div class="flag">Added later</div>' : '')
+      + (e.loc && e.loc.late ? `<div class="flag">Location added at ${esc(fmtT(e.loc.ts))}</div>` : '')
+      + '</div></li>';
+    if (e.type === 'arrive') site = true;
+    else if (e.type === 'depart') site = false;
+    else if (e.type === 'bstart') brk = true;
+    else if (e.type === 'bend') brk = false;
+    else if (e.type === 'end') return;
+    const k = brk ? 'break' : site ? 'on site' : 'travel', next = s.ev[i + 1];
+    if (next) { if (next.t - e.t >= MIN) html += `<li class="gap" aria-hidden="true"><span>${durLong(next.t - e.t)} ${k}</span></li>`; }
+    else if (live) html += `<li class="gap live"><span><b data-since="${e.t}">${durLong(Date.now() - e.t)}</b> ${k}</span></li>`;
+  });
+  return html;
+}
+function statItems(st) {
+  const items = [['On site', dur(st.site)], ['Travel', dur(st.travel)]];
+  if (st.brk > 0) items.push(['Break', dur(st.brk)], ['Paid', dur(st.paid)]);
+  items.push([st.sites === 1 ? 'Site' : 'Sites', String(st.sites)]);
+  return items.map(i => `<div><dt>${i[0]}</dt><dd>${i[1]}</dd></div>`).join('');
+}
+function todayShift(cur) { const l = last(cur.all); return cur.s || (l && dkey(l.start) === dkey(Date.now()) ? l : null); }
+function renderStatus(cur) {
+  cur = cur || current();
+  const now = Date.now(), st = cur.st, shown = todayShift(cur);
+  let label, timer, stats = '';
+  if (cur.s) {
+    const nm = st.arriveEv ? siteName(st.arriveEv) : '';
+    label = st.state === 'site' ? (nm ? 'On site at ' + nm : 'On site') : st.state === 'break' ? 'On break' : st.lastMove === 'depart' ? 'Between sites' : 'On the clock';
+    const el = now - cur.s.start;
+    timer = dur(el) + '<small>:' + String(Math.floor(el / 1000) % 60).padStart(2, '0') + '</small>';
+    stats = statItems(st);
+  } else if (shown) {
+    const s2 = stat(shown);
+    label = 'Done for today';
+    timer = dur(s2.paid) + '<small>worked</small>';
+    stats = statItems(s2);
+  } else {
+    label = 'Off the clock';
+    const x = hm(now);
+    timer = esc(x.t) + (x.ap ? '<small>' + x.ap + '</small>' : '');
+  }
+  $('#state').dataset.s = st.state;
+  $('#stateText').textContent = label;
+  $('#timer').innerHTML = timer;
+  const se = $('#stats'); se.innerHTML = stats; se.hidden = !stats;
+}
+function renderCard(cur) {
+  const tc = $('#tc'), s = todayShift(cur);
+  if (!s) {
+    const prev = last(cur.all), ps = prev ? stat(prev) : null;
+    tc.innerHTML = '<div class="empty"><b>No punches yet today</b>Tap Start work on the yellow plate when your day begins. Every tap stamps the time and where you are.</div>'
+      + (prev ? `<button class="lastday" type="button" data-act="day" data-day="${dkey(prev.start)}"><span>Last shift</span><b>${esc(dateLong(prev.start))}</b><span>${durLong(ps.paid)} worked, ${ps.sites} ${ps.sites === 1 ? 'site' : 'sites'}</span></button>` : '')
+      + `<div class="tcf"><button class="btn ghost sm" type="button" data-act="addmiss">${ICON.plus}Add a missed punch</button></div>`;
+    return;
+  }
+  const k = dkey(s.start);
+  tc.innerHTML = `<ol class="punches">${rowsHTML(s, !!s.open)}</ol><div class="tcf">`
+    + (s.open ? '' : `<button class="btn solid sm" type="button" data-act="copy-day" data-day="${k}">${ICON.copy}Copy today’s log</button><button class="btn ghost sm" type="button" data-act="share-day" data-day="${k}">${ICON.share}Share</button>`)
+    + `<button class="btn ghost sm" type="button" data-act="addmiss" data-day="${k}">${ICON.plus}Add a missed punch</button></div>`;
+}
+function keySub(cur) {
+  const st = cur.st, now = Date.now(), near = nearPlace();
+  if (st.state === 'off') return near ? 'You’re at ' + near.name : 'Stamps the time and where you are';
+  if (st.state === 'travel') return near ? 'You’re at ' + near.name : 'Tap when you pull up to a job';
+  if (st.state === 'site') { const nm = st.arriveEv ? siteName(st.arriveEv) : '', away = awayFrom(st.arriveEv); return away ? 'You’re ' + away + ' from ' + (nm || 'the site') : durLong(now - st.siteAt) + (nm ? ' at ' + nm : ' on site'); }
+  return 'On break for ' + durLong(now - st.brkAt);
+}
+function renderKeySub() { const t = keySub(current()), el = $('#kSub'); if (el.textContent !== t) el.textContent = t; }
+function renderPlate(cur) {
+  const state = cur.st.state, a = PRIMARY[state], key = $('#key'), sub = keySub(cur);
+  key.dataset.a = a; $('#kLabel').textContent = TYPES[a].key; $('#kSub').textContent = sub;
+  const mk = (act, label, icon, cls) => `<button class="mk${cls ? ' ' + cls : ''}" type="button" data-act="${act}">${icon}<span>${label}</span></button>`;
+  $('#minor').innerHTML = state === 'off' ? mk('startsite', 'Start at a job site', ICON.pin)
+    : state === 'break' ? mk('end', 'End work', ICON.stop, 'stop')
+    : mk('end', 'End work', ICON.stop, 'stop') + mk('bstart', 'Break', ICON.pause) + mk('stop', 'Add stop', ICON.pin);
+}
+function renderBanners(cur) {
+  const b = [], now = Date.now();
+  if (sample) b.push('<div class="ban"><p><b>Sample day.</b> Nothing you do here is saved.</p><button class="btn solid sm" type="button" data-act="sample-exit">Exit sample</button></div>');
+  if (!saveOK && !sample) b.push('<div class="ban warn"><p>This browser isn’t saving your punches. Private browsing can cause this.</p></div>');
+  if (geoPerm === 'denied') b.push('<div class="ban warn"><p>Location is blocked, so punches only save the time.</p><button class="btn ghost sm" type="button" data-act="fix-loc">How to fix</button></div>');
+  if (cur.s && now - cur.s.start > 14 * HOUR && db.meta.longOk !== cur.s.id) b.push(`<div class="ban"><p>You’ve been on the clock since ${esc(dateShort(cur.s.start))}, ${esc(fmtT(cur.s.start))}. Forgot to end work?</p><div class="row"><button class="btn solid sm" type="button" data-act="forgot-end">Add the end time</button><button class="btn ghost sm" type="button" data-act="forgot-ok">Still working</button></div></div>`);
+  if (!isStandalone() && !real.meta.installDismissed && !sample) {
+    if (installEvt) b.push('<div class="ban"><p>Install Punch so it opens like an app, even with no signal.</p><div class="row"><button class="btn solid sm" type="button" data-act="install">Install</button><button class="btn ghost sm" type="button" data-act="install-no">Not now</button></div></div>');
+    else if (isIOS) b.push(`<div class="ban"><p>Put Punch on your Home Screen: tap ${ICON.share} Share in Safari, then <b>Add to Home Screen</b>.</p><button class="btn ghost sm" type="button" data-act="install-no">Got it</button></div>`);
+  }
+  if (!sample && real.events.length >= 40 && now - (real.meta.lastBackup || real.meta.firstUse || now) > 30 * DAY && now > (real.meta.backupSnooze || 0)) b.push('<div class="ban"><p>Your punches live only on this phone. Save a backup file now and then.</p><div class="row"><button class="btn solid sm" type="button" data-act="backup">Back up</button><button class="btn ghost sm" type="button" data-act="backup-later">Later</button></div></div>');
+  $('#banners').innerHTML = b.join('');
+}
+function render() {
+  const wait = freshUntil - Date.now();
+  if (wait > 0) { clearTimeout(renderTimer); renderTimer = setTimeout(render, wait + 20); return; }
+  const cur = current();
+  $('#hdrDate').textContent = fmtD(Date.now(), { weekday: 'short', month: 'short', day: 'numeric' });
+  renderBanners(cur); renderStatus(cur); renderCard(cur); renderPlate(cur);
+  if (freshId) {
+    const row = $('#tc .p[data-id="' + freshId + '"]');
+    if (row) { row.classList.add('fresh'); freshUntil = Date.now() + 520; requestAnimationFrame(() => row.scrollIntoView({ block: 'nearest', behavior: 'smooth' })); }
+    freshId = null;
+  }
+}
+function tick() {
+  const now = Date.now();
+  for (const el of $$('[data-since]')) el.textContent = durLong(now - Number(el.dataset.since));
+  renderStatus(); renderKeySub();
+}
+
+/* ---------- sheets, dialogs, toast ---------- */
+const stack = []; let ignorePopUntil = 0, askDone = null;
+function openSheet(id, build, opts) {
+  opts = opts || {};
+  const el = document.createElement('section');
+  el.className = 'sheet' + (opts.full ? ' full' : '') + (opts.dialog ? ' dialog' : '');
+  el.innerHTML = `<div class="scrim" data-act="close"></div><div class="panel" role="dialog" aria-modal="true" aria-label="${esc(opts.label || '')}"></div>`;
+  $('#sheets').appendChild(el);
+  const entry = { id, el, build, opts };
+  stack.push(entry); paint(entry);
+  document.body.classList.add('sheeted');
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('open')));
+  try { history.pushState({ sheet: stack.length }, ''); } catch (e) {}
+  return entry;
+}
+function paint(entry) {
+  const panel = entry.el.querySelector('.panel'), body = panel.querySelector('.sh-body'), top = body ? body.scrollTop : 0;
+  panel.innerHTML = entry.build();
+  const nb = panel.querySelector('.sh-body'); if (nb) nb.scrollTop = top;
+  if (entry.opts.after) entry.opts.after(panel);
+}
+function closeSheet(viaPop) {
+  const entry = stack.pop(); if (!entry) return;
+  document.body.classList.toggle('sheeted', stack.length > 0);
+  entry.el.classList.remove('open');
+  setTimeout(() => entry.el.remove(), 280);
+  if (entry.opts.onClose) entry.opts.onClose();
+  if (!viaPop) { ignorePopUntil = Date.now() + 700; try { history.back(); } catch (e) {} }
+}
+addEventListener('popstate', () => { if (Date.now() < ignorePopUntil) { ignorePopUntil = 0; return; } if (stack.length) closeSheet(true); });
+function refreshSheets() { for (const e of stack) if (!e.opts.static) paint(e); }
+const topSheet = () => last(stack);
+function ask(title, body, okText, danger) {
+  return new Promise(resolve => {
+    let done = false;
+    const fin = v => { if (done) return; done = true; resolve(v); };
+    askDone = fin;
+    openSheet('ask', () => `<div class="dlg"><h3>${esc(title)}</h3><p>${esc(body)}</p><div class="row"><button class="btn ghost" type="button" data-act="ask-no">Cancel</button><button class="btn ${danger ? 'danger' : 'solid'}" type="button" data-act="ask-yes">${esc(okText)}</button></div></div>`, { dialog: true, static: true, label: title, onClose: () => fin(false) });
+  });
+}
+let toastTimer = 0;
+function toast(msg, action, fn, ms) {
+  const t = $('#toast');
+  t.innerHTML = `<span>${esc(msg)}</span>` + (action ? `<button type="button">${esc(action)}</button>` : '');
+  if (action) t.querySelector('button').onclick = () => { hideToast(); fn(); };
+  t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, ms || 3500);
+}
+function hideToast() { $('#toast').classList.remove('show'); }
+
+/* ---------- editor ---------- */
+let edit = null;
+function openEditor(e, opts) {
+  opts = opts || {};
+  const base = e ? JSON.parse(JSON.stringify(e)) : { id: uid('e'), type: opts.type || 'start', t: opts.t || Math.floor(Date.now() / MIN) * MIN, added: true, loc: { s: 'off' } };
+  edit = { isNew: !e, e: base };
+  openSheet('edit', editorHTML, { static: true, label: edit.isNew ? 'Add a missed punch' : 'Edit punch' });
+}
+function locLine(e) {
+  if (!hasLoc(e)) return esc(whereOf(e).text);
+  const L = e.loc;
+  return `${esc(coordTxt(L))} <span class="acc">±${accTxt(L.acc)}</span> · <a href="${esc(mapUrl(L.lat, L.lng, nameOf(e)))}" target="_blank" rel="noopener">Open in Maps</a>`;
+}
+function editorHTML() {
+  const e = edit.e, d = new Date(e.t);
+  const time = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  const chips = Object.keys(TYPES).map(k => `<button type="button" class="chip${k === e.type ? ' on' : ''}" data-act="ed-type" data-v="${k}" aria-pressed="${k === e.type}">${TYPES[k].past}</button>`).join('');
+  return `<header class="sh-head"><h2>${edit.isNew ? 'Add a missed punch' : 'Edit punch'}</h2><button class="icon" type="button" data-act="close" aria-label="Close">${ICON.x}</button></header>
+  <form class="sh-body form" id="edForm" autocomplete="off" novalidate>
+    <fieldset><legend>What happened</legend><div class="chips">${chips}</div></fieldset>
+    <div class="two"><label>Date<input type="date" id="ed-date" value="${dkey(e.t)}" required></label><label>Time<input type="time" id="ed-time" value="${time}" required></label></div>
+    ${e.orig != null ? `<p class="flag">Stamped at ${esc(fmtT(e.orig))} and changed by hand.</p>` : ''}
+    <label>Place name<input id="ed-name" list="placeNames" value="${esc(nameOf(e))}" placeholder="Shop, Miller job…"></label>
+    <datalist id="placeNames">${db.places.map(p => `<option value="${esc(p.name)}"></option>`).join('')}</datalist>
+    <label>Address<input id="ed-addr" value="${esc(e.addr ? e.addr.short : '')}" placeholder="Street address"></label>
+    <div class="locbox"><span class="lbl">GPS</span><span id="ed-loc">${locLine(e)}</span><button type="button" class="btn ghost sm" data-act="ed-here">${ICON.locate}${hasLoc(e) ? 'Replace with where I am now' : 'Use where I am now'}</button></div>
+    ${hasLoc(e) && !e.placeId ? '<label class="check"><input type="checkbox" id="ed-saveplace"> Save this spot as a place</label>' : ''}
+    <label>Note<textarea id="ed-note" rows="2" placeholder="Optional">${esc(e.note || '')}</textarea></label>
+    <div class="actions">${edit.isNew ? '<span></span>' : '<button type="button" class="btn danger" data-act="ed-del">Delete punch</button>'}<button type="submit" class="btn solid">${edit.isNew ? 'Add punch' : 'Save changes'}</button></div>
+  </form>`;
+}
+function saveEdit() {
+  const e = edit.e, date = $('#ed-date').value, time = $('#ed-time').value;
+  const t = new Date(date + 'T' + time).getTime();
+  if (!date || !time || isNaN(t)) { toast('Pick a date and a time'); return; }
+  if (edit.isNew) e.t = t;
+  else {
+    const old = byId(e.id); if (!old) { closeSheet(); return; }
+    if (Math.floor(old.t / MIN) !== Math.floor(t / MIN)) { if (!old.added && old.orig == null) e.orig = old.t; e.t = t; }
+    else e.t = old.t;
+  }
+  const name = $('#ed-name').value.trim();
+  if (name !== nameOf(e)) {
+    const p = db.places.find(x => x.name.toLowerCase() === name.toLowerCase());
+    delete e.label; delete e.placeId; delete e.noPlace;
+    if (!name) e.noPlace = true; else if (p) e.placeId = p.id; else e.label = name;
+  }
+  const addr = $('#ed-addr').value.trim();
+  if (addr !== (e.addr ? e.addr.short : '')) { if (addr) e.addr = { short: addr, full: addr }; else delete e.addr; }
+  e.note = $('#ed-note').value.trim(); if (!e.note) delete e.note;
+  let msg = edit.isNew ? 'Punch added' : 'Changes saved';
+  const sp = $('#ed-saveplace');
+  if (sp && sp.checked && hasLoc(e)) {
+    const p = createPlace(name || (e.addr && e.addr.short) || 'Saved spot', e.loc.lat, e.loc.lng, e.addr ? e.addr.short : '');
+    delete e.label; delete e.noPlace; e.placeId = p.id;
+    const n = retroMatch(p); msg = 'Saved ' + p.name + (n ? '. ' + n + ' earlier ' + (n === 1 ? 'punch' : 'punches') + ' matched' : '');
+  }
+  if (edit.isNew) db.events.push(e); else db.events[db.events.findIndex(x => x.id === e.id)] = e;
+  save(); closeSheet(); render(); refreshSheets(); toast(msg);
+  if (hasLoc(e) && !e.addr) queueAddr(e);
+}
+function openAddMissed(k) {
+  const now = Date.now(), today = dkey(now);
+  let type = 'start', t = now;
+  if (!k || k === today) { const c = current(); type = c.s ? PRIMARY[c.st.state] : todayShift(c) ? 'arrive' : 'start'; }
+  else {
+    const list = shifts().filter(s => dkey(s.start) === k);
+    if (list.length) { const ev = last(list).ev, le = last(ev); type = le.type === 'end' ? 'arrive' : 'end'; t = le.type === 'end' ? list[0].start + 2 * HOUR : le.t + 30 * MIN; }
+    else t = keyTime(k, 7);
+  }
+  openEditor(null, { type, t: Math.floor(t / MIN) * MIN });
+}
+
+/* ---------- week ---------- */
+let weekView = 0;
+function weekHTML() {
+  const now = Date.now(), ws = weekView, we = addDays(ws, 7), all = shifts(), inW = all.filter(s => s.start >= ws && s.start < we);
+  const sts = new Map(inW.map(s => [s.id, stat(s, now)]));
+  const total = inW.reduce((n, s) => n + sts.get(s.id).paid, 0), otMs = (Number(S().ot) || 40) * HOUR, over = total - otMs;
+  let lo = 6, hi = 18;
+  if (inW.length) {
+    lo = 24; hi = 0;
+    for (const s of inW) { const d0 = sod(s.start); lo = Math.min(lo, (s.start - d0) / HOUR); hi = Math.max(hi, (sts.get(s.id).endT - d0) / HOUR); }
+    lo = Math.floor(lo / 3) * 3; hi = Math.min(48, Math.max(lo + 9, Math.ceil(hi / 3) * 3));
+  }
+  const span = hi - lo, pct = h => ((h - lo) / span) * 100;
+  let ticks = '', rows = '';
+  for (let h = lo; h <= hi; h += 3) ticks += `<span style="left:${pct(h).toFixed(2)}%">${tickLbl(h)}</span>`;
+  for (let i = 0; i < 7; i++) {
+    const day = addDays(ws, i), k = dkey(day), list = inW.filter(s => dkey(s.start) === k);
+    let segs = '', paid = 0;
+    for (const s of list) {
+      const st = sts.get(s.id), d0 = sod(s.start); paid += st.paid;
+      for (const g of st.segs) { const a = Math.max(0, pct((g.a - d0) / HOUR)), b = Math.min(100, pct((g.b - d0) / HOUR)); if (b > a) segs += `<i class="seg ${g.k}" style="left:${a.toFixed(2)}%;width:${Math.max(.7, b - a).toFixed(2)}%"></i>`; }
+    }
+    rows += `<button class="wrow${k === dkey(now) ? ' today' : ''}" type="button" data-act="day" data-day="${k}" aria-label="${esc(dateLong(day) + (list.length ? ', ' + durLong(paid) + ' worked' : ', no punches'))}"><span class="wd"><b>${esc(fmtD(day, { weekday: 'short' }))}</b>${new Date(day).getDate()}</span><span class="strip" style="--tick:${(300 / span).toFixed(3)}%">${segs}</span><span class="wt">${list.length ? dur(paid) : ''}</span></button>`;
+  }
+  const isNow = ws === sow(now), rate = Number(S().rate) || 0;
+  let pay = '';
+  if (rate > 0 && total > 0) { const reg = Math.min(total, otMs), ot = Math.max(0, total - otMs); pay = `<div class="pay"><b>${money(reg / HOUR * rate + ot / HOUR * rate * 1.5)}</b> before taxes<br>${hrs(reg)} h at ${money(rate)}${ot > 0 ? ' and ' + hrs(ot) + ' h overtime at ' + money(rate * 1.5) : ''}</div>`; }
+  const weeks = earlierWeeks(all, ws);
+  return `<header class="sh-head"><h2>${isNow ? 'This week' : 'Week of ' + esc(fmtD(ws, { month: 'long', day: 'numeric' }))}</h2><button class="icon" type="button" data-act="close" aria-label="Close">${ICON.x}</button></header>
+  <div class="sh-body">
+    <div class="wk-nav"><button class="icon" type="button" data-act="wk-prev" aria-label="Previous week">${ICON.left}</button><span>${esc(rangeTxt(ws))}</span><button class="icon" type="button" data-act="wk-next" aria-label="Next week"${isNow ? ' disabled' : ''}>${ICON.right}</button></div>
+    <div class="wk-total"><b>${dur(total)}</b><p><strong>${hrs(total)} hours</strong> worked${inW.length ? (over > 0 ? `<br><span class="ot">${dur(over)} overtime</span>` : '<br>' + dur(-over) + ' until overtime') : ''}</p></div>
+    <div class="axis" aria-hidden="true">${ticks}</div>
+    <div class="wrows">${rows}</div>
+    <div class="legend" aria-hidden="true"><span><i style="background:var(--ink)"></i>On site</span><span><i style="background:var(--plate);box-shadow:inset 0 0 0 1px rgba(0,0,0,.28)"></i>Travel</span><span><i style="background:repeating-linear-gradient(135deg,var(--ink2) 0 2px,transparent 2px 5px)"></i>Break</span></div>
+    ${pay}
+    <div class="exports">
+      <button class="btn solid" type="button" data-act="copy-week">${ICON.copy}Copy as text</button>
+      <button class="btn ghost" type="button" data-act="print-week">${ICON.print}Print timesheet</button>
+      <button class="btn ghost" type="button" data-act="csv-sheet">${ICON.file}Timesheet CSV</button>
+      <button class="btn ghost" type="button" data-act="csv-punch">${ICON.file}Punch log CSV</button>
+    </div>
+    ${weeks ? '<h3>Other weeks</h3><div class="weeks">' + weeks + '</div>' : ''}
+  </div>`;
+}
+function earlierWeeks(all, viewing) {
+  const m = new Map();
+  for (const s of all) { const w = sow(s.start); m.set(w, (m.get(w) || 0) + stat(s).paid); }
+  return [...m.entries()].filter(x => x[0] !== viewing).sort((a, b) => b[0] - a[0]).slice(0, 12).map(x => `<button type="button" data-act="wk-jump" data-w="${x[0]}"><span>${esc(rangeTxt(x[0]))}</span><b>${dur(x[1])}</b></button>`).join('');
+}
+
+/* ---------- day ---------- */
+let dayView = '';
+function clusters(evs) {
+  const cl = [], order = [];
+  for (const e of evs) {
+    if (!hasLoc(e)) continue;
+    let i = cl.findIndex(c => meters(c, e.loc) < 90);
+    if (i < 0) { cl.push({ lat: e.loc.lat, lng: e.loc.lng, name: '', times: [] }); i = cl.length - 1; }
+    const c = cl[i], x = hm(e.t);
+    if (!c.name) c.name = siteName(e);
+    c.times.push(x.t + (x.ap ? x.ap.charAt(0).toLowerCase() : ''));
+    if (last(order) !== i) order.push(i);
+  }
+  return { cl, order };
+}
+const routeUrl = d => 'https://www.google.com/maps/dir/' + d.order.slice(0, 10).map(i => d.cl[i].lat.toFixed(6) + ',' + d.cl[i].lng.toFixed(6)).join('/');
+function routeSVG(d, W, H) {
+  const cl = d.cl, lat0 = cl.reduce((n, c) => n + c.lat, 0) / cl.length, k = Math.cos(lat0 * Math.PI / 180);
+  const P = cl.map(c => ({ x: c.lng * k, y: c.lat })), xs = P.map(p => p.x), ys = P.map(p => p.y);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const padX = 30, padT = 36, padB = 54, bw = W - padX * 2, bh = H - padT - padB;
+  const sc = Math.min(bw / Math.max(maxX - minX, 1e-9), bh / Math.max(maxY - minY, 1e-9), 111320 / 1.5);
+  const ox = padX + (bw - (maxX - minX) * sc) / 2, oy = padT + (bh - (maxY - minY) * sc) / 2;
+  const X = i => ox + (P[i].x - minX) * sc, Y = i => oy + (maxY - P[i].y) * sc;
+  let out = '', marks = '', labels = '';
+  if (d.order.length > 1) out += `<polyline points="${d.order.map(i => X(i).toFixed(1) + ',' + Y(i).toFixed(1)).join(' ')}" fill="none" stroke="var(--ink2)" stroke-width="2.5" stroke-dasharray="7 6" stroke-linecap="round" stroke-linejoin="round"/>`;
+  // Place each label beside its marker where it fits and collides with nothing already drawn.
+  const boxes = cl.map((c, i) => [X(i) - 12, Y(i) - 12, X(i) + 12, Y(i) + 12]);
+  const hit = b => b[0] < 4 || b[1] < 4 || b[2] > W - 4 || b[3] > H - 4 || boxes.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+  cl.forEach((c, i) => {
+    const x = X(i), y = Y(i), name = c.name.length > 22 ? c.name.slice(0, 21) + '…' : (c.name || 'Unnamed spot');
+    const times = c.times.slice(0, 3).join(', ') + (c.times.length > 3 ? '…' : '');
+    marks += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="9" fill="var(--plate)" stroke="var(--ink)" stroke-width="3"/>`;
+    for (const two of [true, false]) {
+      const w = Math.max(name.length * 7.6, two ? times.length * 6.7 : 0), h = two ? 34 : 18;
+      const spots = [['start', x + 15, y - (two ? 16 : 9), [x + 14, y - (two ? 16 : 10), x + 14 + w, y - (two ? 16 : 10) + h]],
+        ['end', x - 15, y - (two ? 16 : 9), [x - 14 - w, y - (two ? 16 : 10), x - 14, y - (two ? 16 : 10) + h]],
+        ['middle', x, y - 16 - h, [x - w / 2, y - 18 - h, x + w / 2, y - 14]],
+        ['middle', x, y + 16, [x - w / 2, y + 14, x + w / 2, y + 18 + h]]];
+      const s = spots.find(p => !hit(p[3]));
+      if (!s) continue;
+      boxes.push(s[3]);
+      const tx = s[1].toFixed(1), top = s[2];
+      labels += `<text x="${tx}" y="${(top + 14).toFixed(1)}" text-anchor="${s[0]}" font-size="14" font-weight="600" fill="var(--ink)">${esc(name)}</text>`
+        + (two ? `<text x="${tx}" y="${(top + 30).toFixed(1)}" text-anchor="${s[0]}" font-size="13" fill="var(--ink2)">${esc(times)}</text>` : '');
+      break;
+    }
+  });
+  out += marks + labels;
+  const pxPerM = sc / 111320, unitM = S().units === 'km' ? 1000 : 1609.344;
+  const nice = [.05, .1, .2, .25, .5, 1, 2, 5, 10, 20, 50].find(v => v * unitM * pxPerM >= W * .16) || 50, len = nice * unitM * pxPerM;
+  if (len < W * .6) out += `<g transform="translate(14 ${H - 16})"><path d="M0 -6V0H${len.toFixed(1)}V-6" fill="none" stroke="var(--ink)" stroke-width="2"/><text x="${(len + 8).toFixed(1)}" y="0" font-size="13" fill="var(--ink)">${nice} ${S().units === 'km' ? 'km' : 'mi'}</text></g>`;
+  return out;
+}
+function drawRoutes(panel) {
+  for (const fig of panel.querySelectorAll('.route')) {
+    const data = JSON.parse(fig.dataset.pts), s = fig.querySelector('svg');
+    const draw = () => { const W = fig.clientWidth, H = fig.clientHeight; if (W && H) s.innerHTML = routeSVG(data, W, H); };
+    draw();
+    const routeObserver = new ResizeObserver(draw); routeObserver.observe(fig);
+  }
+}
+function dayHTML() {
+  const k = dayView, list = shifts().filter(s => dkey(s.start) === k);
+  const head = `<header class="sh-head"><button class="icon" type="button" data-act="close" aria-label="Back">${ICON.left}</button><h2>${esc(dateLong(keyTime(k)))}</h2></header>`;
+  if (!list.length) return head + `<div class="sh-body"><div class="empty" style="padding-left:0"><b>No punches on this day</b>If you forgot to punch, add the times by hand. They’ll be marked as added later.</div><button class="btn solid" type="button" data-act="addmiss" data-day="${k}">${ICON.plus}Add a missed punch</button></div>`;
+  const body = list.map((s, i) => {
+    const st = stat(s), cl = clusters(s.ev);
+    return (list.length > 1 ? `<h3>Shift ${i + 1}</h3>` : '')
+      + `<dl class="stats day"><div><dt>${s.open ? 'So far' : 'Worked'}</dt><dd>${dur(st.paid)}</dd></div>${statItems(st)}${st.dist > 30 ? `<div><dt>Straight-line</dt><dd>${fmtDist(st.dist)}</dd></div>` : ''}</dl>`
+      + (cl.cl.length > 1 ? `<div class="route" data-pts="${esc(JSON.stringify(cl))}"><svg role="img" aria-label="Sketch of the route between punches"></svg></div><a class="rlink" href="${esc(routeUrl(cl))}" target="_blank" rel="noopener">Open this route in Google Maps</a>` : '')
+      + `<div class="tcw"><div class="tc"><ol class="punches">${rowsHTML(s, !!s.open)}</ol></div></div>`;
+  }).join('');
+  return head + `<div class="sh-body">${body}<div class="row" style="margin-top:14px"><button class="btn solid" type="button" data-act="copy-day" data-day="${k}">${ICON.copy}Copy this day</button><button class="btn ghost" type="button" data-act="share-day" data-day="${k}">${ICON.share}Share</button><button class="btn ghost" type="button" data-act="addmiss" data-day="${k}">${ICON.plus}Add a missed punch</button></div></div>`;
+}
+function openDay(k) { dayView = k; openSheet('day', dayHTML, { full: true, label: 'Day', after: drawRoutes }); }
+
+/* ---------- places ---------- */
+function visits() {
+  const out = [], now = Date.now();
+  for (const s of shifts()) {
+    let open = null;
+    for (const e of s.ev) {
+      if (open && (e.type === 'depart' || e.type === 'end' || e.type === 'arrive')) { open.b = e.t; out.push(open); open = null; }
+      if (e.type === 'arrive') open = { e, a: e.t, b: null };
+    }
+    if (open) { open.b = s.open ? now : last(s.ev).t; out.push(open); }
+  }
+  return out;
+}
+function spots() {
+  const cells = new Map();
+  for (const e of db.events) {
+    if (e.type !== 'arrive' || !hasLoc(e) || e.placeId || e.label) continue;
+    const k = e.loc.lat.toFixed(3) + ',' + e.loc.lng.toFixed(3), c = cells.get(k) || { n: 0, lat: 0, lng: 0, addr: '', last: 0 };
+    c.n++; c.lat += e.loc.lat; c.lng += e.loc.lng; c.last = Math.max(c.last, e.t); if (e.addr && !c.addr) c.addr = e.addr.short;
+    cells.set(k, c);
+  }
+  return [...cells.values()].filter(c => c.n >= 2).map(c => Object.assign(c, { lat: c.lat / c.n, lng: c.lng / c.n })).sort((a, b) => b.n - a.n).slice(0, 5);
+}
+function placesHTML() {
+  const st = {}, get = id => st[id] || (st[id] = { ms: 0, days: new Set(), last: 0 });
+  for (const v of visits()) if (v.e.placeId) get(v.e.placeId).ms += v.b - v.a;
+  for (const e of db.events) if (e.placeId) { const o = get(e.placeId); o.days.add(dkey(e.t)); o.last = Math.max(o.last, e.t); }
+  const rows = db.places.slice().sort((a, b) => ((st[b.id] || {}).last || 0) - ((st[a.id] || {}).last || 0)).map(p => {
+    const o = st[p.id] || { ms: 0, days: new Set() }, n = o.days.size, dl = n === 1 ? 'day' : 'days';
+    return `<button class="prow" type="button" data-act="place" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><small>${esc(p.addr || coordTxt(p))}</small><span class="n">${o.ms > 0 ? dur(o.ms) + '<small>on site, ' + n + ' ' + dl + '</small>' : n + '<small>' + dl + '</small>'}</span></button>`;
+  }).join('');
+  const sug = spots();
+  return `<header class="sh-head"><h2>Places</h2><button class="icon" type="button" data-act="close" aria-label="Close">${ICON.x}</button></header>
+  <div class="sh-body">
+    <p class="hint" style="margin-bottom:14px">Name a spot once and every punch there gets that name on its own.</p>
+    ${rows ? '<div class="plist">' + rows + '</div>' : '<div class="plist"><div class="empty" style="padding:16px 0"><b>No saved places yet</b>Save the shop, the yard, or a job you’ll be at for a while.</div></div>'}
+    <div class="row" style="margin-top:12px"><button class="btn solid" type="button" data-act="place-here">${ICON.locate}Save where I am now</button></div>
+    ${sug.length ? '<h3>Spots you keep going back to</h3><div class="plist">' + sug.map(g => `<div class="prow"><b>${esc(g.addr || coordTxt(g))}</b><small>${g.n} visits, last on ${esc(dateShort(g.last))}</small><span class="n"><button class="btn ghost sm" type="button" data-act="spot-save" data-lat="${g.lat}" data-lng="${g.lng}" data-addr="${esc(g.addr)}">Name it</button></span></div>`).join('') + '</div>' : ''}
+  </div>`;
+}
+let placeEdit = null;
+function openPlace(p, isNew) { placeEdit = { p: Object.assign({}, p), isNew }; openSheet('place', placeHTML, { static: true, label: 'Place' }); }
+function placeHTML() {
+  const p = placeEdit.p;
+  return `<header class="sh-head"><h2>${placeEdit.isNew ? 'Save this place' : 'Edit place'}</h2><button class="icon" type="button" data-act="close" aria-label="Close">${ICON.x}</button></header>
+  <form class="sh-body form" id="plForm" autocomplete="off" novalidate>
+    <label>Name<input id="pl-name" value="${esc(p.name || '')}" placeholder="Shop, Miller job…"></label>
+    <div class="locbox"><span class="lbl">Location</span><span id="pl-addr">${esc(p.addr || coordTxt(p))}</span><a href="${esc(mapUrl(p.lat, p.lng, p.name))}" target="_blank" rel="noopener">Open in Maps</a></div>
+    <label>Counts as this place within<select id="pl-r">${[75, 150, 300, 500].map(r => `<option value="${r}"${r === (p.r || 150) ? ' selected' : ''}>${radiusTxt(r)}</option>`).join('')}</select></label>
+    <div class="actions">${placeEdit.isNew ? '<span></span>' : '<button type="button" class="btn danger" data-act="pl-del">Delete place</button>'}<button type="submit" class="btn solid">${placeEdit.isNew ? 'Save place' : 'Save changes'}</button></div>
+  </form>`;
+}
+function savePlace() {
+  const name = $('#pl-name').value.trim(), r = Number($('#pl-r').value) || 150, p = placeEdit.p;
+  if (!name) { toast('Give the place a name'); return; }
+  let n = 0, msg;
+  if (placeEdit.isNew) { const np = createPlace(name, p.lat, p.lng, p.addr); np.r = r; n = retroMatch(np); msg = 'Saved ' + name; }
+  else { const real_p = placeById(p.id); if (!real_p) { closeSheet(); return; } real_p.name = name; real_p.r = r; n = retroMatch(real_p); msg = 'Place updated'; }
+  if (n) msg += '. ' + n + ' earlier ' + (n === 1 ? 'punch' : 'punches') + ' now say ' + name;
+  save(); closeSheet(); render(); refreshSheets(); toast(msg, null, null, 4500);
+}
+
+/* ---------- settings ---------- */
+function locStatusText() { return geoPerm === 'granted' ? 'Allowed' : geoPerm === 'denied' ? 'Blocked' : geoPerm === 'prompt' ? 'Will ask on first punch' : real.meta.geoOK ? 'Working' : 'Not used yet'; }
+function settingsHTML() {
+  const s = S();
+  const sw = (k, label, hint) => `<label class="sw"><span>${label}${hint ? '<small>' + hint + '</small>' : ''}</span><input type="checkbox" role="switch" data-set="${k}"${s[k] ? ' checked' : ''}></label>`;
+  const sel = (k, label, opts) => `<label class="fld"><span>${label}</span><select data-set="${k}">${opts.map(o => `<option value="${o[0]}"${String(s[k]) === String(o[0]) ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></label>`;
+  const lb = real.meta.lastBackup ? durLong(Date.now() - real.meta.lastBackup).replace('under a minute', 'just now') + (Date.now() - real.meta.lastBackup < MIN ? '' : ' ago') : 'never';
+  return `<header class="sh-head"><h2>Settings</h2><button class="icon" type="button" data-act="close" aria-label="Close">${ICON.x}</button></header>
+  <div class="sh-body set">
+    <h3>On your timesheet</h3>
+    <div class="group"><label class="fld"><span>Your name</span><input id="set-name" data-set="name" value="${esc(s.name)}" placeholder="Name" autocomplete="name"></label><label class="fld"><span>Company</span><input id="set-company" data-set="company" value="${esc(s.company)}" placeholder="Optional"></label></div>
+    <h3>Pay, for the weekly estimate</h3>
+    <div class="group"><label class="fld"><span>Hourly rate</span><input id="set-rate" data-set="rate" type="number" inputmode="decimal" min="0" step="0.01" value="${s.rate || ''}" placeholder="$ per hour"></label><label class="fld"><span>Overtime after</span><span class="unit"><input id="set-ot" data-set="ot" type="number" inputmode="numeric" min="1" max="168" value="${s.ot}"><em>hours a week</em></span></label></div>
+    <h3>Punching</h3>
+    <div class="group">${sw('hold', 'Hold to punch', 'Press and hold the big key, so a bump in your pocket can’t punch')}${sw('haptics', 'Vibrate on punch')}${sw('sound', 'Punch sound', 'Follows your ringer switch on iPhone')}${sw('addr', 'Look up street addresses', 'Sends the coordinates to OpenStreetMap')}</div>
+    <h3>Display</h3>
+    <div class="group">${sel('clock', 'Clock', [['12', '12-hour'], ['24', '24-hour']])}${sel('weekStart', 'Week starts', [[0, 'Sunday'], [1, 'Monday'], [6, 'Saturday']])}${sel('units', 'Distance', [['mi', 'Miles'], ['km', 'Kilometers']])}${sel('maps', 'Open places in', [['apple', 'Apple Maps'], ['google', 'Google Maps']])}${sel('theme', 'Appearance', [['system', 'Match phone'], ['light', 'Light'], ['dark', 'Dark']])}</div>
+    <h3>Location</h3>
+    <div class="group"><div class="fld"><span>Status</span><b id="locStatus">${locStatusText()}</b></div><div class="stack"><button class="btn ghost" type="button" data-act="test-loc">${ICON.locate}Check my location now</button><p class="hint" id="locTest"></p></div></div>
+    <h3>Your data</h3>
+    <div class="group"><div class="stack">${sample ? '<p class="hint">You’re looking at the sample day. Exit it to manage your own data.</p><button class="btn solid" type="button" data-act="sample-exit">Exit sample</button>'
+      : `<p class="hint">Punches are kept only on this phone. Last backup: ${lb}.</p><button class="btn solid" type="button" data-act="backup">${ICON.file}Back up to a file</button><button class="btn ghost" type="button" data-act="restore">Restore from a backup</button><button class="btn ghost" type="button" data-act="csv-all">Export every punch as CSV</button><button class="btn ghost" type="button" data-act="sample">Show the sample day</button><button class="btn danger" type="button" data-act="erase">Erase everything</button><input type="file" id="restoreFile" accept="application/json,.json" hidden>`}</div></div>
+    <p class="hint" style="margin-top:22px">Punch ${VERSION}. Works with no signal. Addresses from OpenStreetMap contributors.</p>
+  </div>`;
+}
+
+/* ---------- onboarding and help ---------- */
+function onbHTML() {
+  return `<div class="sh-body onb">
+    ${LOGO.replace('class="logo"', 'class="big"')}
+    <h2>One tap logs the time and where you are</h2>
+    <ol class="steps"><li><span><b>Start work</b> when your day begins</span></li><li><span><b>Arrive</b> and <b>leave</b> at every job site</span></li><li><span><b>End work</b>, then copy or share the day’s log</span></li></ol>
+    <label class="fl">Your name, for timesheets<input id="onb-name" autocomplete="name" placeholder="Optional" value="${esc(S().name)}"></label>
+    <button class="btn solid wide" type="button" data-act="onb-go">Allow location and start</button>
+    <button class="btn ghost wide" type="button" data-act="onb-sample">Show me a sample day first</button>
+    <p class="hint">Your punches stay on this phone. The only thing sent anywhere is a punch’s coordinates, to look up the street address.</p>
+  </div>`;
+}
+function fixHTML() {
+  return `<header class="sh-head"><h2>Turn on location</h2><button class="icon" type="button" data-act="close" aria-label="Close">${ICON.x}</button></header>
+  <div class="sh-body fix">
+    <h3>iPhone</h3>
+    <ol><li>Open <b>Settings</b>, then <b>Privacy &amp; Security</b>, then <b>Location Services</b>, and make sure it’s on.</li><li>In that list, tap <b>Safari Websites</b> and choose <b>While Using the App</b>.</li><li>So it stops asking: <b>Settings</b>, then <b>Apps</b>, then <b>Safari</b>, then <b>Location</b>, and choose <b>Allow</b>. On older iPhones it’s <b>Settings</b>, then <b>Safari</b>.</li></ol>
+    <h3>Android</h3>
+    <ol><li>Swipe down from the top of the screen and make sure <b>Location</b> is on.</li><li>In Chrome, tap the icon left of the web address, then <b>Permissions</b> or <b>Site settings</b>, then <b>Location</b>, and choose <b>Allow</b>.</li></ol>
+    <button class="btn solid wide" type="button" style="margin-top:20px" data-act="test-loc-fix">${ICON.locate}Try location again</button>
+    <p class="hint" id="fixOut" style="margin-top:10px">If it still says blocked, close Punch completely and open it again.</p>
+  </div>`;
+}
+
+/* ---------- exports ---------- */
+function evLine(e) {
+  const n = nameOf(e), a = e.addr ? e.addr.short : '', where = n && a ? n + ' (' + a + ')' : n || a || (hasLoc(e) ? coordTxt(e.loc) : e.loc && e.loc.s === 'pending' ? 'location still loading' : 'no location');
+  return TYPES[e.type].past + ' — ' + where;
+}
+function flagsTxt(e) { return (e.orig != null ? ' (changed from ' + fmtT(e.orig) + ')' : '') + (e.added ? ' (added later)' : '') + (e.loc && e.loc.late ? ' (location added later)' : ''); }
+function dayText(k) {
+  const list = shifts().filter(s => dkey(s.start) === k);
+  if (!list.length) return '';
+  const lines = [[S().name, dateLong(list[0].start) + ', ' + new Date(list[0].start).getFullYear()].filter(Boolean).join(' — ')];
+  for (const s of list) {
+    lines.push('');
+    for (const e of s.ev) lines.push(fmtT(e.t) + '  ' + evLine(e) + flagsTxt(e) + (e.note ? ' Note: ' + e.note : ''));
+    const st = stat(s);
+    lines.push('', (s.open ? 'So far: ' : 'Total: ') + durLong(st.paid) + ' worked (' + hrs(st.paid) + ' h). On site ' + durLong(st.site) + ', travel ' + durLong(st.travel) + (st.brk ? ', break ' + durLong(st.brk) : '') + '. ' + st.sites + (st.sites === 1 ? ' site.' : ' sites.'));
+  }
+  return lines.join('\n');
+}
+function weekShifts() { const ws = weekView, we = addDays(ws, 7); return shifts().filter(s => s.start >= ws && s.start < we); }
+function weekText() {
+  const list = weekShifts(), lines = [[S().name, 'Week of ' + rangeTxt(weekView) + ', ' + new Date(weekView).getFullYear()].filter(Boolean).join(' — '), ''];
+  let total = 0;
+  for (const s of list) { const st = stat(s); total += st.paid; lines.push(dateShort(s.start) + ': ' + fmtT(s.start) + ' to ' + (s.end != null ? fmtT(s.end) : s.open ? 'now' : fmtT(last(s.ev).t)) + ', ' + durLong(st.paid) + ', ' + st.sites + (st.sites === 1 ? ' site' : ' sites')); }
+  const otMs = (Number(S().ot) || 40) * HOUR;
+  lines.push('', 'Total: ' + durLong(total) + ' (' + hrs(total) + ' h)' + (total > otMs ? ', including ' + hrs(total - otMs) + ' h overtime' : ''));
+  return lines.join('\n');
+}
+const toCSV = rows => rows.map(r => r.map(v => { if (typeof v === 'number') return String(v); let s = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\r\n');
+function csvPunches(list) {
+  const rows = [['Date', 'Time', 'Event', 'Place', 'Address', 'Latitude', 'Longitude', 'Accuracy (m)', 'Note', 'Changed from', 'Added later']];
+  for (const s of list) for (const e of s.ev) rows.push([dkey(e.t), fmtT(e.t), TYPES[e.type].past, nameOf(e), e.addr ? e.addr.full || e.addr.short : '', hasLoc(e) ? e.loc.lat : '', hasLoc(e) ? e.loc.lng : '', hasLoc(e) ? Math.round(e.loc.acc) : '', e.note || '', e.orig != null ? fmtT(e.orig) : '', e.added ? 'yes' : '']);
+  return toCSV(rows);
+}
+function csvSheet(list) {
+  const km = S().units === 'km', rows = [['Date', 'Start', 'End', 'Hours worked', 'On site hours', 'Travel hours', 'Break hours', 'Sites', 'Straight-line ' + (km ? 'km' : 'miles')]];
+  for (const s of list) { const st = stat(s); rows.push([dkey(s.start), fmtT(s.start), s.end != null ? fmtT(s.end) : '', +hrs(st.paid), +hrs(st.site), +hrs(st.travel), +hrs(st.brk), st.sites, +(st.dist / (km ? 1000 : 1609.344)).toFixed(1)]); }
+  return toCSV(rows);
+}
+async function shareFile(name, text, mime) {
+  let file = null;
+  try { file = new File([text], name, { type: mime }); } catch (e) {}
+  if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); return 'shared'; } catch (e) { if (e && e.name === 'AbortError') return 'cancel'; }
+  }
+  try {
+    const url = URL.createObjectURL(new Blob([text], { type: mime })), a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    return 'saved';
+  } catch (e) { return 'fail'; }
+}
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (e) {}
+  try { const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:-200px;opacity:0'; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok; } catch (e) { return false; }
+}
+async function shareText(title, text) {
+  if (navigator.share) { try { await navigator.share({ title, text }); return 'shared'; } catch (e) { if (e && e.name === 'AbortError') return 'cancel'; } }
+  return (await copyText(text)) ? 'copied' : 'fail';
+}
+function fileToast(r, what) { if (r === 'saved') toast(what + ' saved to your downloads'); else if (r === 'fail') toast('This browser can’t save files'); }
+function printWeek() {
+  const list = weekShifts(); let total = 0, rowsH = '', detail = '';
+  for (const s of list) {
+    const st = stat(s); total += st.paid;
+    rowsH += `<tr><td>${esc(dateShort(s.start))}</td><td class="n">${esc(fmtT(s.start))}</td><td class="n">${s.end != null ? esc(fmtT(s.end)) : s.open ? 'Open' : ''}</td><td class="n">${st.sites}</td><td class="n">${dur(st.brk)}</td><td class="n">${hrs(st.paid)}</td></tr>`;
+    detail += `<h2>${esc(dateLong(s.start))}</h2><table><tbody>${s.ev.map(e => `<tr><td class="n" style="width:72pt">${esc(fmtT(e.t))}</td><td>${esc(evLine(e) + flagsTxt(e))}${e.note ? '<br>Note: ' + esc(e.note) : ''}</td></tr>`).join('')}</tbody></table>`;
+  }
+  const otMs = (Number(S().ot) || 40) * HOUR, reg = Math.min(total, otMs), ot = Math.max(0, total - otMs);
+  $('#print').innerHTML = `<h1>Timesheet</h1><p>${esc(S().name || 'Name: ______________________')}${S().company ? '<br>' + esc(S().company) : ''}<br>Week of ${esc(rangeTxt(weekView))}, ${new Date(weekView).getFullYear()}</p>`
+    + `<table><thead><tr><th>Day</th><th class="n">In</th><th class="n">Out</th><th class="n">Sites</th><th class="n">Break</th><th class="n">Hours</th></tr></thead><tbody>${rowsH || '<tr><td colspan="6">No punches this week</td></tr>'}</tbody><tfoot><tr><th colspan="5">Total: ${hrs(reg)} regular, ${hrs(ot)} overtime</th><th class="n">${hrs(total)}</th></tr></tfoot></table>`
+    + detail + '<div class="sig"><div>Employee signature and date</div><div>Supervisor signature and date</div></div><p style="margin-top:14pt;font-size:9pt;color:#555">Logged with Punch. Punches marked changed or added later were edited by hand.</p>';
+  setTimeout(() => { try { window.print(); } catch (e) { toast('Printing isn’t available here'); } }, 60);
+}
+async function backup() {
+  const data = { app: 'punch', v: 1, exported: new Date().toISOString(), events: real.events, places: real.places, settings: real.settings };
+  const r = await shareFile('punch-backup-' + dkey(Date.now()) + '.json', JSON.stringify(data), 'application/json');
+  if (r === 'shared' || r === 'saved') { real.meta.lastBackup = Date.now(); save(); render(); toast(r === 'shared' ? 'Backup ready. Save it to Files or send it to yourself.' : 'Backup saved to your downloads'); }
+  else if (r === 'fail') toast('This browser can’t save files');
+}
+async function restore(file) {
+  if (!file) return;
+  let data;
+  try { data = JSON.parse(await file.text()); if (!data || !Array.isArray(data.events)) throw new Error('not a backup'); }
+  catch (e) { toast('That file isn’t a Punch backup'); return; }
+  const n = data.events.length, m = Array.isArray(data.places) ? data.places.length : 0;
+  const ok = await ask('Restore this backup?', `It has ${n} punches and ${m} places${data.exported ? ', saved ' + dateShort(Date.parse(data.exported)) : ''}. Everything on this phone now will be replaced.`, 'Restore', true);
+  if (!ok) return;
+  real = db = normalize(Object.assign({}, data, { meta: real.meta }));
+  save(); applyTheme(); render();
+  if (topSheet() && topSheet().id === 'settings') closeSheet();
+  toast('Restored ' + n + ' punches');
+}
+
+/* ---------- sample day ---------- */
+function makeSample() {
+  const d = blank(); d.settings = real.settings; d.meta.onboarded = true; d.meta.firstUse = 1;
+  const P = (id, name, lat, lng, addr) => ({ id, name, lat, lng, r: 150, addr });
+  const shop = P('ps1', 'Shop', 40.2659, -76.8542, 'Paxton St, Harrisburg'), miller = P('ps2', 'Miller kitchen', 40.2396, -76.9197, 'Market St, Camp Hill');
+  const hoff = P('ps3', 'Hoffman cleanout', 40.2121, -76.9881, 'Gettysburg Pike, Mechanicsburg'), yard = P('ps4', 'Lumber yard', 40.2335, -76.9573, 'Carlisle Pike, Mechanicsburg');
+  d.places = [shop, miller, hoff, yard];
+  let seed = 11; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  let n = 0;
+  const ev = (type, t, p, extra) => Object.assign({ id: 'smp' + (++n), type, t, placeId: p.id, loc: { s: 'ok', lat: +(p.lat + (rnd() - .5) * .0006).toFixed(6), lng: +(p.lng + (rnd() - .5) * .0006).toFixed(6), acc: 5 + Math.round(rnd() * 14), ts: t }, addr: { short: p.addr, full: p.addr } }, extra || {});
+  const now = Date.now();
+  for (let back = 9; back >= 1; back--) {
+    const day = addDays(sod(now), -back); if (new Date(day).getDay() === 0) continue;
+    const at = (h, m) => day + h * HOUR + (m + Math.floor(rnd() * 9)) * MIN, a = rnd() > .5 ? miller : hoff, b = a === miller ? hoff : miller;
+    d.events.push(ev('start', at(6, 0), shop), ev('arrive', at(6, 32), a));
+    if (rnd() > .4) d.events.push(ev('bstart', at(11, 30), a), ev('bend', at(12, 2), a));
+    d.events.push(ev('depart', at(12, 40), a));
+    if (rnd() > .5) d.events.push(ev('stop', at(13, 0), yard));
+    d.events.push(ev('arrive', at(13, 25), b), ev('depart', at(16, 0), b), ev('end', at(16, 34), shop));
+  }
+  const at = (h, m) => sod(now) + h * HOUR + m * MIN;
+  const plan = [['start', at(6, 2), shop], ['arrive', at(6, 39), miller, { orig: at(6, 42) }], ['depart', at(10, 27), miller], ['stop', at(10, 43), yard, { note: 'Picked up 2x4s and drywall screws' }], ['arrive', at(11, 14), hoff], ['depart', at(15, 41), hoff], ['end', at(16, 12), shop]];
+  for (const x of plan) if (x[1] <= now - MIN) d.events.push(ev(x[0], x[1], x[2], x[3]));
+  return d;
+}
+function enterSample() { if (sample) return; sample = true; db = makeSample(); render(); refreshSheets(); }
+function exitSample() { if (!sample) return; sample = false; db = real; render(); refreshSheets(); toast('Back to your own punches'); }
+
+/* ---------- theme, install ---------- */
+const mqDark = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const t = S().theme, dark = t === 'dark' || (t === 'system' && mqDark.matches);
+  document.documentElement.classList.toggle('dark', dark);
+  $('meta[name=theme-color]').setAttribute('content', dark ? '#1A1A19' : '#E6E5E0');
+}
+if (mqDark.addEventListener) mqDark.addEventListener('change', applyTheme);
+let installEvt = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; render(); });
+addEventListener('appinstalled', () => { installEvt = null; real.meta.installDismissed = true; save(); render(); });
+
+/* ---------- events ---------- */
+const key = $('#key');
+let holdT = 0, holdFired = false;
+key.addEventListener('pointerdown', () => {
+  if (!S().hold) return;
+  holdFired = false; key.classList.add('holding', 'down');
+  holdT = setTimeout(() => { holdFired = true; key.classList.remove('holding', 'down'); doPrimary(); }, 650);
+});
+const cancelHold = () => { clearTimeout(holdT); key.classList.remove('holding', 'down'); };
+['pointerup', 'pointerleave', 'pointercancel'].forEach(t => key.addEventListener(t, cancelHold));
+key.addEventListener('contextmenu', e => e.preventDefault());
+key.addEventListener('click', ev => {
+  if (S().hold) { if (ev.detail === 0) doPrimary(); else if (!holdFired) toast('Press and hold to punch'); return; }
+  doPrimary();
+});
+
+function testLoc(outSel) {
+  const out = $(outSel); if (out) out.textContent = 'Finding you…';
+  getFix(12000).then(f => {
+    if (out) out.textContent = 'Got it: ±' + accTxt(f.acc) + ' at ' + fmtT(f.ts) + (f.acc > 100 ? '. That’s rough. Step outside for a better fix.' : '.');
+    const ls = $('#locStatus'); if (ls) ls.textContent = locStatusText();
+    render();
+  }).catch(err => { if (out) out.textContent = err && err.code === 1 ? 'Location is blocked for Punch.' : 'No GPS fix yet. Try again with a view of the sky.'; render(); });
+}
+
+document.addEventListener('click', ev => {
+  const el = ev.target.closest('[data-act]'); if (!el) return;
+  const act = el.dataset.act, id = el.dataset.id;
+  switch (act) {
+    case 'close': closeSheet(); break;
+    case 'week': weekView = sow(Date.now()); openSheet('week', weekHTML, { full: true, label: 'Week' }); break;
+    case 'places': openSheet('places', placesHTML, { full: true, label: 'Places' }); break;
+    case 'settings': openSheet('settings', settingsHTML, { full: true, static: true, label: 'Settings' }); break;
+    case 'startsite': punch(['start', 'arrive']); break;
+    case 'end': case 'bstart': case 'stop': punch([act]); break;
+    case 'edit': { const e = byId(id); if (e) openEditor(e); break; }
+    case 'retry': { const e = byId(id); if (e) { e.loc = { s: 'pending' }; save(); render(); refreshSheets(); locate([id], 'retry', true); } break; }
+    case 'addmiss': openAddMissed(el.dataset.day); break;
+    case 'day': openDay(el.dataset.day); break;
+    case 'wk-prev': weekView = addDays(weekView, -7); paint(topSheet()); break;
+    case 'wk-next': weekView = addDays(weekView, 7); paint(topSheet()); break;
+    case 'wk-jump': weekView = Number(el.dataset.w); paint(topSheet()); break;
+    case 'copy-day': copyText(dayText(el.dataset.day)).then(ok => toast(ok ? 'Copied. Paste it into a text or an email.' : 'Couldn’t copy on this browser')); break;
+    case 'share-day': shareText('Punch log', dayText(el.dataset.day)).then(r => { if (r === 'copied') toast('Copied. Paste it into a text or an email.'); }); break;
+    case 'copy-week': copyText(weekText()).then(ok => toast(ok ? 'Week copied' : 'Couldn’t copy on this browser')); break;
+    case 'print-week': printWeek(); break;
+    case 'csv-sheet': shareFile('timesheet-' + dkey(weekView) + '.csv', csvSheet(weekShifts()), 'text/csv').then(r => fileToast(r, 'Timesheet')); break;
+    case 'csv-punch': shareFile('punches-' + dkey(weekView) + '.csv', csvPunches(weekShifts()), 'text/csv').then(r => fileToast(r, 'Punches')); break;
+    case 'csv-all': shareFile('punches-all-' + dkey(Date.now()) + '.csv', csvPunches(shifts()), 'text/csv').then(r => fileToast(r, 'Punches')); break;
+    case 'place': { const p = placeById(id); if (p) openPlace(p, false); break; }
+    case 'place-here': toast('Finding where you are…', null, null, 12000); getFix(12000).then(f => { hideToast(); openPlace({ lat: f.lat, lng: f.lng, r: 150, addr: '' }, true); reverse(f.lat, f.lng).then(r => { if (r && placeEdit && placeEdit.isNew) { placeEdit.p.addr = r.short; const a = $('#pl-addr'); if (a) a.textContent = r.short; } }); }).catch(err => toast(err && err.code === 1 ? 'Location is blocked for Punch' : 'Couldn’t get a GPS fix. Try again outside.')); break;
+    case 'spot-save': openPlace({ lat: Number(el.dataset.lat), lng: Number(el.dataset.lng), r: 150, addr: el.dataset.addr || '' }, true); break;
+    case 'pl-del': {
+      const p = placeById(placeEdit.p.id); if (!p) break;
+      ask('Delete ' + p.name + '?', 'Past punches keep the name. New punches here won’t be named automatically.', 'Delete place', true).then(ok => {
+        if (!ok) return;
+        for (const e of db.events) if (e.placeId === p.id) { e.label = p.name; delete e.placeId; }
+        db.places = db.places.filter(x => x.id !== p.id); save(); closeSheet(); render(); refreshSheets(); toast('Place deleted');
+      });
+      break;
+    }
+    case 'ed-type': edit.e.type = el.dataset.v; for (const c of $$('.chip', el.parentNode)) { c.classList.toggle('on', c === el); c.setAttribute('aria-pressed', String(c === el)); } break;
+    case 'ed-here': {
+      const out = $('#ed-loc'); out.textContent = 'Finding you…';
+      getFix(12000).then(f => {
+        const e = edit.e;
+        e.loc = { s: 'ok', lat: +f.lat.toFixed(6), lng: +f.lng.toFixed(6), acc: Math.round(f.acc), ts: f.ts };
+        if (Math.abs(f.ts - e.t) > 2 * MIN) e.loc.late = true;
+        out.innerHTML = locLine(e);
+        const p = matchPlace(f.lat, f.lng), nm = $('#ed-name');
+        if (p && nm && !nm.value.trim()) nm.value = p.name;
+        reverse(f.lat, f.lng).then(r => { const a = $('#ed-addr'); if (r && a) a.value = r.short; });
+      }).catch(err => { out.textContent = err && err.code === 1 ? 'Location is blocked for Punch.' : 'No GPS fix. Try again with a view of the sky.'; });
+      break;
+    }
+    case 'ed-del': {
+      const e = byId(edit.e.id); if (!e) break;
+      ask('Delete this punch?', TYPES[e.type].past + ' at ' + fmtT(e.t) + ' will be removed.', 'Delete', true).then(ok => {
+        if (!ok) return;
+        db.events = db.events.filter(x => x.id !== e.id); save(); closeSheet(); render(); refreshSheets();
+        toast('Punch deleted', 'Undo', () => { db.events.push(e); save(); render(); refreshSheets(); }, 8000);
+      });
+      break;
+    }
+    case 'ask-yes': if (askDone) askDone(true); closeSheet(); break;
+    case 'ask-no': closeSheet(); break;
+    case 'backup': backup(); break;
+    case 'backup-later': real.meta.backupSnooze = Date.now() + 7 * DAY; save(); render(); break;
+    case 'restore': $('#restoreFile').click(); break;
+    case 'erase': ask('Erase everything?', 'All punches and saved places on this phone will be deleted. Back up first if you might need them later.', 'Erase', true).then(ok => { if (!ok) return; real.events = []; real.places = []; real.meta.cache = {}; save(); render(); refreshSheets(); toast('Everything was erased'); }); break;
+    case 'sample': enterSample(); while (stack.length) closeSheet(); break;
+    case 'sample-exit': exitSample(); break;
+    case 'fix-loc': openSheet('fix', fixHTML, { label: 'Turn on location' }); break;
+    case 'test-loc': testLoc('#locTest'); break;
+    case 'test-loc-fix': testLoc('#fixOut'); break;
+    case 'forgot-end': { const c = current(); if (c.s) openEditor(null, { type: 'end', t: Math.floor(last(c.s.ev).t / MIN) * MIN + MIN }); break; }
+    case 'forgot-ok': { const c = current(); if (c.s) { db.meta.longOk = c.s.id; save(); render(); } break; }
+    case 'install': if (installEvt) { installEvt.prompt(); installEvt.userChoice.finally(() => { installEvt = null; render(); }); } break;
+    case 'install-no': real.meta.installDismissed = true; save(); render(); break;
+    case 'onb-go': {
+      const nm = $('#onb-name'); if (nm) real.settings.name = nm.value.trim();
+      real.meta.onboarded = true; save(); closeSheet(); render();
+      getFix(10000).then(() => { toast('Location is on. Each punch will include where you are.'); render(); }).catch(err => { if (err && err.code === 1) { geoPerm = 'denied'; render(); } });
+      break;
+    }
+    case 'onb-sample': { const nm = $('#onb-name'); if (nm) real.settings.name = nm.value.trim(); real.meta.onboarded = true; save(); closeSheet(); enterSample(); break; }
+  }
+});
+document.addEventListener('submit', ev => {
+  ev.preventDefault();
+  if (ev.target.id === 'edForm') saveEdit();
+  else if (ev.target.id === 'plForm') savePlace();
+});
+document.addEventListener('change', ev => {
+  const el = ev.target;
+  if (el.id === 'restoreFile') { restore(el.files && el.files[0]); el.value = ''; return; }
+  const k = el.dataset && el.dataset.set; if (!k) return;
+  let v = el.type === 'checkbox' ? el.checked : el.value;
+  if (k === 'rate' || k === 'weekStart') v = Number(v) || 0;
+  if (k === 'ot') v = Number(v) > 0 ? Number(v) : 40;
+  real.settings[k] = v; save();
+  if (k === 'theme') applyTheme();
+  if (k === 'addr' && v) for (const e of real.events) if (hasLoc(e) && !e.addr) queueAddr(e);
+  render();
+});
+document.addEventListener('input', ev => { const k = ev.target.dataset && ev.target.dataset.set; if (k === 'name' || k === 'company') { real.settings[k] = ev.target.value; save(); } });
+document.addEventListener('keydown', ev => {
+  if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches && ev.target.matches('li[role=button]')) { ev.preventDefault(); ev.target.click(); }
+  if (ev.key === 'Escape' && stack.length) closeSheet();
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopLive(); else { render(); startLive(); runQ(); } });
+addEventListener('online', runQ);
+const plateObserver = new ResizeObserver(() => document.documentElement.style.setProperty('--plateH', $('#plate').offsetHeight + 'px'));
+plateObserver.observe($('#plate'));
+
+/* ---------- start ---------- */
+let stale = false;
+for (const e of real.events) if (e.loc && e.loc.s === 'pending' && Date.now() - e.t > 2 * MIN) { e.loc = { s: 'timeout' }; stale = true; }
+if (stale) save();
+applyTheme();
+render();
+if (navigator.permissions && navigator.permissions.query) {
+  navigator.permissions.query({ name: 'geolocation' }).then(ps => {
+    geoPerm = ps.state;
+    ps.onchange = () => { geoPerm = ps.state; render(); if (geoPerm === 'granted') startLive(); else stopLive(); };
+    render(); startLive();
+  }).catch(() => startLive());
+} else startLive();
+for (const e of real.events) if (hasLoc(e) && !e.addr) queueAddr(e);
+const q = new URLSearchParams(location.search);
+if (q.has('sample')) enterSample();
+else if (!real.meta.onboarded) openSheet('onb', onbHTML, { full: true, static: true, label: 'Welcome to Punch' });
+if (q.get('action') === 'punch' || q.get('view') === 'week') {
+  try { history.replaceState(null, '', location.pathname); } catch (e) {}
+  if (q.get('view') === 'week') { weekView = sow(Date.now()); openSheet('week', weekHTML, { full: true, label: 'Week' }); }
+  else if (Date.now() - (real.meta.lastShortcut || 0) > 8000) { real.meta.lastShortcut = Date.now(); save(); setTimeout(doPrimary, 300); }
+}
+setInterval(() => { if (!document.hidden) tick(); }, 1000);
+setInterval(() => { if (!document.hidden) render(); }, 30000);
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    reg.addEventListener('updatefound', () => {
+      const w = reg.installing;
+      if (w) w.addEventListener('statechange', () => { if (w.state === 'activated' && hadController) toast('Punch was updated', 'Reload', () => location.reload(), 12000); });
+    });
+  }).catch(() => {});
+}
+}
+</script>
+</body>
+</html>

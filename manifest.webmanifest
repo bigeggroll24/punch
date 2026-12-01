@@ -1,0 +1,22 @@
+{
+  "name": "Punch Clock",
+  "short_name": "Punch",
+  "description": "One tap logs the time and where you are.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#E6E5E0",
+  "theme_color": "#E6E5E0",
+  "categories": ["productivity", "business"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Punch now", "short_name": "Punch now", "description": "Stamp the next punch right away", "url": "./?action=punch", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "This week", "short_name": "Week", "description": "See this week's hours", "url": "./?view=week", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}
